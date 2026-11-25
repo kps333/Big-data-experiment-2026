@@ -56,6 +56,19 @@
   .score b{font-family:Consolas,monospace;font-size:1.15rem}
   .score.train b{color:var(--red)} .score.val b{color:var(--blue)}
 
+  /* 参数实验台 */
+  .slider-lab{background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0}
+  .slider-lab h4{font-size:.95rem;color:var(--blue);margin-bottom:6px}
+  .slider-lab label{display:block;font-size:.85rem;color:var(--muted);margin:10px 0 4px}
+  .slider-val{font-family:Consolas,monospace;font-weight:700;color:var(--blue);font-size:1.05rem}
+  input[type=range]{width:100%;accent-color:var(--blue);cursor:pointer}
+  .lab-result{display:flex;gap:12px;flex-wrap:wrap;margin-top:12px}
+  .lab-metric{background:#fff;border:1px solid var(--line);border-radius:9px;padding:8px 14px;font-size:.82rem;min-width:118px;text-align:center;color:var(--muted)}
+  .lab-metric b{display:block;font-family:Consolas,monospace;font-size:1.25rem;margin-top:3px}
+  .lab-metric.train b{color:var(--red)} .lab-metric.val b{color:var(--blue)} .lab-metric.gap b{color:var(--amber)}
+  .lab-note{font-size:.83rem;color:var(--muted);margin-top:9px;min-height:1.4em}
+  .lab-tick{display:flex;justify-content:space-between;font-size:.72rem;color:var(--muted);margin-top:2px}
+
   /* 概念1：数据流动 */
   .pool{display:inline-block;background:#1e3a8a;color:#fff;border-radius:12px;padding:16px 20px;font-weight:700;vertical-align:middle}
   .arrows{display:flex;gap:26px;margin-top:22px;justify-content:center;flex-wrap:wrap}
@@ -175,8 +188,9 @@
     <div class="tab" data-i="2">③ 原因与征兆</div>
     <div class="tab" data-i="3">④ 信息泄露</div>
     <div class="tab" data-i="4">⑤ 选择偏差与分布变化</div>
-    <div class="tab" data-i="5">🔁 易混辨析</div>
-    <div class="tab" data-i="6">✅ 自测</div>
+    <div class="tab" data-i="5">🎛️ 参数实验台</div>
+    <div class="tab" data-i="6">🔁 易混辨析</div>
+    <div class="tab" data-i="7">✅ 自测</div>
   </div>
 
   <!-- ============ 概念1 ============ -->
@@ -422,8 +436,92 @@
     </div></details>
   </section>
 
-  <!-- ============ 易混辨析 ============ -->
+  <!-- ============ 参数实验台 ============ -->
   <section class="panel" data-i="5">
+    <div class="card">
+      <span class="tagline"> 🎛️ 动手调参 · 实时读结果</span>
+      <h2>参数实验台</h2>
+      <p class="lead">下面每个滑块/开关背后都是我们实跑 Q1–Q8 得到的真实数字（seed=1111）。拖动参数，看 AUC 怎么变——不是模拟公式，是实验测量值。</p>
+
+      <h3>实验 1 · 决策树最大深度（E1-A）</h3>
+      <div class="slider-lab">
+        <h4>调深度，看训练/验证分数如何分叉</h4>
+        <label>最大深度：<span class="slider-val" id="d-depth">2</span></label>
+        <input type="range" id="sl-depth" min="0" max="5" step="1" value="1">
+        <div class="lab-tick"><span>1</span><span>2</span><span>3</span><span>5</span><span>10</span><span>不限</span></div>
+        <div class="lab-result">
+          <div class="lab-metric train">训练 AUC <b id="d-train">0.967</b></div>
+          <div class="lab-metric val">验证 AUC <b id="d-val">0.927</b></div>
+          <div class="lab-metric gap">差距 <b id="d-gap">0.040</b></div>
+        </div>
+        <p class="lab-note" id="d-note"></p>
+      </div>
+
+      <h3>实验 2 · 样本量 × 噪声特征（E1-B）</h3>
+      <div class="slider-lab">
+        <h4>两个参数一起调：样本少、噪声多时最危险</h4>
+        <label>训练样本量 n：<span class="slider-val" id="d-n">40</span></label>
+        <input type="range" id="sl-n" min="0" max="3" step="1" value="0">
+        <div class="lab-tick"><span>40</span><span>100</span><span>200</span><span>398</span></div>
+        <label>噪声特征数：<span class="slider-val" id="d-noise">0</span></label>
+        <input type="range" id="sl-noise" min="0" max="1" step="1" value="0">
+        <div class="lab-tick"><span>0（无噪声）</span><span>300（10 倍噪声）</span></div>
+        <div class="lab-result">
+          <div class="lab-metric val">验证 AUC（10 次均值） <b id="d-nv">0.983</b></div>
+          <div class="lab-metric gap">相对无噪声下降 <b id="d-drop">—</b></div>
+        </div>
+        <p class="lab-note" id="d-nnote"></p>
+      </div>
+
+      <h3>实验 3 · 反复挑选的候选数（E6）</h3>
+      <div class="slider-lab">
+        <h4>从多少个候选里"挑最高分"？留出集会虚高，新数据不会</h4>
+        <label>候选数量：<span class="slider-val" id="d-cand">20</span></label>
+        <input type="range" id="sl-cand" min="0" max="4" step="1" value="2">
+        <div class="lab-tick"><span>1</span><span>5</span><span>20</span><span>100</span><span>200</span></div>
+        <div class="lab-result">
+          <div class="lab-metric val">被反复使用的留出集 <b id="d-hold">0.624</b></div>
+          <div class="lab-metric" style="color:var(--green)">从未用过的新数据 <b id="d-fresh" style="color:var(--green)">0.500</b></div>
+          <div class="lab-metric gap">虚高幅度 <b id="d-bias">0.124</b></div>
+        </div>
+        <p class="lab-note" id="d-cnote"></p>
+      </div>
+
+      <h3>实验 4 · 划分方式（E5，同一患者跨集合）</h3>
+      <div class="slider-lab">
+        <h4>同一患者能否出现在训练和验证两边？</h4>
+        <div class="controls">
+          <button class="btn red on" id="pl-row" onclick="setSplitLab(false)">❌ 按行划分</button>
+          <button class="btn green" id="pl-group" onclick="setSplitLab(true)">✅ 按患者分组</button>
+        </div>
+        <div class="lab-result">
+          <div class="lab-metric val">验证 AUC <b id="d-split">0.987</b></div>
+          <div class="lab-metric gap">跨集合重叠患者数 <b id="d-overlap">74.9</b></div>
+        </div>
+        <p class="lab-note" id="d-snote"></p>
+      </div>
+
+      <h3>实验 5 · 域迁移：用什么特征（E7）</h3>
+      <div class="slider-lab">
+        <h4>切到新中心，模型会不会崩？</h4>
+        <div class="controls">
+          <button class="btn red on" id="pl-both" onclick="setMarkerLab(false)">含中心代理特征</button>
+          <button class="btn green" id="pl-bio" onclick="setMarkerLab(true)">只用疾病指标</button>
+        </div>
+        <div class="lab-result">
+          <div class="lab-metric val">原中心内部 AUC <b id="d-int">1.000</b></div>
+          <div class="lab-metric" style="color:var(--red)">新中心 AUC <b id="d-shift" style="color:var(--red)">0.001</b></div>
+        </div>
+        <p class="lab-note" id="d-mnote"></p>
+      </div>
+    </div>
+    <div class="card">
+      <div class="def"><b>玩完这 5 个实验你会发现：</b>同一个"好分数"，成因可能完全不同——深度 10 是过拟合，反复挑 200 个是选择偏差，按行划分是泄露，新中心掉分是分布变化。 Seeing is believing。</div>
+    </div>
+  </section>
+
+  <!-- ============ 易混辨析 ============ -->
+  <section class="panel" data-i="6">
     <div class="card">
       <h2>🔁 最容易混的四对概念</h2>
       <p class="lead">抽查时最常被追问的地方——把左右两栏分清。</p>
@@ -437,7 +535,7 @@
   </section>
 
   <!-- ============ 自测 ============ -->
-  <section class="panel" data-i="6">
+  <section class="panel" data-i="7">
     <div class="card">
       <h2>✅ 翻转卡自测</h2>
       <p class="lead">先自己想，再点卡片翻面。</p>
@@ -673,6 +771,84 @@ function setSite(which){
   document.getElementById('orig-site').classList.toggle('on',which==='orig');
   document.getElementById('new-site').classList.toggle('on',which==='new');
 }
+
+/* ---------- 参数实验台（数值来自实跑 CSV，seed=1111） ---------- */
+// E1-A 决策树深度
+const depthData=[
+  {d:'1',t:0.9062,v:0.8673,note:'欠拟合：训练/验证都低，差距小。'},
+  {d:'2',t:0.9667,v:0.9267,note:'合适：验证分最高（0.927），差距仅 0.040。'},
+  {d:'3',t:0.9853,v:0.9263,note:'验证几乎不再涨，训练继续升——开始过拟合。'},
+  {d:'5',t:0.9992,v:0.9108,note:'训练接近完美，验证掉到 0.911——明显过拟合。'},
+  {d:'10',t:1.0000,v:0.8924,note:'训练完美但验证继续掉——典型过拟合。'},
+  {d:'无限',t:1.0000,v:0.8924,note:'与深度 10 相同（此时树已充分长成）。'}
+];
+const slDepth=document.getElementById('sl-depth');
+function updDepth(){
+  const r=depthData[Number(slDepth.value)], gap=r.t-r.v;
+  document.getElementById('d-depth').textContent=r.d;
+  document.getElementById('d-train').textContent=r.t.toFixed(3);
+  document.getElementById('d-val').textContent=r.v.toFixed(3);
+  document.getElementById('d-gap').textContent=gap.toFixed(3);
+  document.getElementById('d-note').textContent=r.note;
+}
+slDepth.addEventListener('input',updDepth); updDepth();
+
+// E1-B 样本量 × 噪声（10 次重复均值）
+const nVals=[40,100,200,398], noiseVals=[0,300];
+const noiseMean={ '40':[0.983382,0.952512], '100':[0.985514,0.962850], '200':[0.986419,0.970459], '398':[0.987880,0.975350] };
+const slN=document.getElementById('sl-n'), slNoise=document.getElementById('sl-noise');
+function updNoise(){
+  const n=nVals[Number(slN.value)], nz=noiseVals[Number(slNoise.value)];
+  const v=noiseMean[n][Number(slNoise.value)], base=noiseMean[n][0];
+  document.getElementById('d-n').textContent=n;
+  document.getElementById('d-noise').textContent=nz;
+  document.getElementById('d-nv').textContent=v.toFixed(3);
+  document.getElementById('d-drop').textContent = nz===0 ? '—' : '−'+(base-v).toFixed(3);
+  document.getElementById('d-nnote').textContent = nz===0
+    ? '无噪声时，验证 AUC 已经很高（≈0.983–0.988）。'
+    : (n<=100 ? '样本少 + 噪声多：掉分最明显（n=40 掉 0.031），危险区。' : '样本多能"稀释"噪声（n=398 只掉 0.013），更稳。');
+}
+slN.addEventListener('input',updNoise); slNoise.addEventListener('input',updNoise); updNoise();
+
+// E6 反复挑选候选数（100 轮均值）
+const candVals=[1,5,20,100,200];
+const candMean={ 1:[0.4926,0.4998], 5:[0.5798,0.5032], 20:[0.6237,0.4996], 100:[0.6633,0.5002], 200:[0.6750,0.5001] };
+const slCand=document.getElementById('sl-cand');
+function updCand(){
+  const c=candVals[Number(slCand.value)], [h,f]=candMean[c];
+  document.getElementById('d-cand').textContent=c;
+  document.getElementById('d-hold').textContent=h.toFixed(3);
+  document.getElementById('d-fresh').textContent=f.toFixed(3);
+  document.getElementById('d-bias').textContent=(h-f).toFixed(3);
+  document.getElementById('d-cnote').textContent = c===1
+    ? '只有 1 个候选：没得挑，留出集和新数据都≈0.50，无偏差。'
+    : '候选越多，留出集被"挑"得越高（虚高），新数据始终≈0.50——这就是选择偏差。';
+}
+slCand.addEventListener('input',updCand); updCand();
+
+// E5 划分方式
+function setSplitLab(grouped){
+  document.getElementById('pl-row').classList.toggle('on',!grouped);
+  document.getElementById('pl-group').classList.toggle('on',grouped);
+  document.getElementById('d-split').textContent = grouped?'0.473':'0.987';
+  document.getElementById('d-overlap').textContent = grouped?'0':'74.9';
+  document.getElementById('d-snote').textContent = grouped
+    ? '按患者分组：重叠=0，AUC 0.473（新患者确无信号，接近随机）。'
+    : '按行划分：平均 74.9 位患者跨到验证集，1-NN 只需"认人" → AUC 0.987 虚高。';
+}
+setSplitLab(false);
+
+// E7 域迁移
+function setMarkerLab(bio){
+  document.getElementById('pl-both').classList.toggle('on',!bio);
+  document.getElementById('pl-bio').classList.toggle('on',bio);
+  document.getElementById('d-int').textContent = bio?'0.750':'1.000';
+  document.getElementById('d-shift').textContent = bio?'0.663':'0.001';
+  document.getElementById('d-mnote').textContent = bio
+    ? '只用疾病指标：内部 0.750 → 新中心 0.663，掉分温和（更可信的特征）。'
+    : '含中心代理：内部 0.9997 → 新中心 0.0005（AUC<0.5 = 关系反转），是分布变化不是过拟合。';
+}
+setMarkerLab(false);
 
 /* ---------- 翻转卡 ---------- */
 document.querySelectorAll('.flip').forEach(f=>f.addEventListener('click',()=>f.classList.toggle('flipped')));
