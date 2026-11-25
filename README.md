@@ -33,6 +33,7 @@
 3. `8. Linear-models` —— 线性判别分析与 Logistic 回归
 4. `9. SVM` —— 支持向量机
 5. `10. Ensemble` —— 集成学习
+6. `11. Over-fitting` —— 欠拟合与过拟合的识别
 
 ## 说明
 
