@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>第11讲 · 欠拟合与过拟合的识别｜概念交互手册</title>
+<style>
+  :root{
+    --bg:#f4f7fb; --card:#ffffff; --ink:#1c2733; --muted:#5b6b7c;
+    --blue:#2563eb; --blue-soft:#e8f0fe; --red:#dc2626; --red-soft:#fee2e2;
+    --green:#059669; --green-soft:#d1fae5; --amber:#d97706; --amber-soft:#fef3c7;
+    --line:#dfe6ef; --shadow:0 4px 18px rgba(30,58,95,.08);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:"Microsoft YaHei","PingFang SC","Segoe UI",sans-serif;background:var(--bg);color:var(--ink);line-height:1.7}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 20px 80px}
+
+  header{background:linear-gradient(135deg,#1e3a8a 0%,#2563eb 55%,#3b82f6 100%);color:#fff;padding:48px 20px 64px;text-align:center}
+  header h1{font-size:2rem;letter-spacing:1px}
+  header p{opacity:.92;margin-top:8px;font-size:1.02rem}
+  .chips{margin-top:18px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+  .chip{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);padding:4px 12px;border-radius:20px;font-size:.82rem}
+
+  .tabs{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:-28px 0 26px;position:relative;z-index:2}
+  .tab{background:#fff;border:1px solid var(--line);border-radius:12px;padding:11px 16px;cursor:pointer;font-weight:600;color:var(--muted);box-shadow:var(--shadow);transition:.2s;font-size:.92rem}
+  .tab:hover{transform:translateY(-2px);color:var(--blue)}
+  .tab.active{background:var(--blue);color:#fff;border-color:var(--blue)}
+
+  .panel{display:none;animation:fade .35s ease}
+  .panel.active{display:block}
+  @keyframes fade{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+
+  .card{background:var(--card);border-radius:18px;box-shadow:var(--shadow);padding:28px 30px;margin-bottom:20px;border:1px solid var(--line)}
+  .card h2{font-size:1.45rem;color:var(--blue);margin-bottom:4px}
+  .card h3{font-size:1.1rem;margin:22px 0 10px;padding-left:10px;border-left:4px solid var(--blue)}
+  .lead{color:var(--muted);font-size:1rem;margin-bottom:10px}
+  .def{background:var(--blue-soft);border-radius:12px;padding:16px 18px;margin:14px 0;font-size:1.04rem}
+  .num{background:#fff7ed;border:1px dashed #f59e0b;border-radius:10px;padding:12px 16px;margin:12px 0;font-family:Consolas,Monaco,monospace;font-size:.98rem;color:#9a3412}
+  .tagline{display:inline-block;background:var(--green-soft);color:var(--green);border-radius:8px;padding:3px 12px;font-size:.84rem;font-weight:600;margin-bottom:8px}
+
+  table{width:100%;border-collapse:collapse;margin:14px 0;font-size:.94rem}
+  th,td{border:1px solid var(--line);padding:9px 12px;text-align:left}
+  th{background:#f1f5f9;font-weight:600}
+  tr:nth-child(even) td{background:#fafbfd}
+
+  .warn{background:var(--red-soft);border-left:4px solid var(--red);padding:12px 16px;border-radius:8px;margin:14px 0;color:#7f1d1d}
+  .good{background:var(--green-soft);border-left:4px solid var(--green);padding:12px 16px;border-radius:8px;margin:14px 0;color:#065f46}
+
+  figure{margin:18px 0;text-align:center}
+  figure img{max-width:100%;border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow)}
+  figcaption{color:var(--muted);font-size:.86rem;margin-top:6px}
+
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:760px){.grid2{grid-template-columns:1fr}}
+
+  /* 易混概念对比 */
+  .versus{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center;margin:14px 0}
+  .vsbox{border-radius:12px;padding:14px 16px;font-size:.94rem}
+  .vsbox.left{background:var(--blue-soft);border:1px solid #bfdbfe}
+  .vsbox.right{background:var(--red-soft);border:1px solid #fecaca}
+  .vsbox b{display:block;margin-bottom:4px}
+  .vs{font-weight:800;color:var(--muted)}
+
+  /* 翻转卡 */
+  .flip-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin-top:14px}
+  .flip{perspective:900px;height:170px;cursor:pointer}
+  .flip-inner{position:relative;width:100%;height:100%;transition:transform .5s;transform-style:preserve-3d}
+  .flip.flipped .flip-inner{transform:rotateY(180deg)}
+  .flip-face{position:absolute;inset:0;backface-visibility:hidden;border-radius:14px;padding:18px;display:flex;align-items:center;justify-content:center;text-align:center;box-shadow:var(--shadow);font-size:.96rem}
+  .flip-front{background:#fff;border:1px solid var(--line);font-weight:600}
+  .flip-back{background:var(--blue);color:#fff;transform:rotateY(180deg);font-size:.9rem}
+  .flip-hint{display:block;font-size:.76rem;color:var(--muted);font-weight:400;margin-top:8px}
+
+  /* 测验 */
+  .quiz-q{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin-bottom:14px}
+  .quiz-q p{font-weight:600;margin-bottom:10px}
+  .opt{display:block;width:100%;text-align:left;border:1px solid var(--line);background:#fafbfd;border-radius:9px;padding:9px 13px;margin:6px 0;cursor:pointer;transition:.15s;font-size:.94rem}
+  .opt:hover{border-color:var(--blue)}
+  .opt.correct{background:var(--green-soft);border-color:var(--green);font-weight:600}
+  .opt.wrong{background:var(--red-soft);border-color:var(--red)}
+  .explain{display:none;margin-top:8px;font-size:.88rem;color:var(--muted);border-top:1px dashed var(--line);padding-top:8px}
+  .explain.show{display:block}
+  #score{font-weight:700;color:var(--blue)}
+
+  footer{text-align:center;color:var(--muted);font-size:.86rem;padding:30px 0}
+  a{color:var(--blue)}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🐋 第 11 讲 · 欠拟合与过拟合的识别</h1>
+  <p>模型看起来很好，为什么可能是假的？ —— 5 个核心概念 · 交互手册</p>
+  <div class="chips"><span class="chip">种子 1111</span><span class="chip">WDBC + 模拟数据</span><span class="chip">E1–E7 对照实验</span><span class="chip">概念 25% · 证据 30%</span></div>
+</header>
+
+<div class="wrap">
+
+  <div class="tabs" id="tabs">
+    <div class="tab active" data-i="0">① 泛化与数据角色</div>
+    <div class="tab" data-i="1">② 欠拟合 vs 过拟合</div>
+    <div class="tab" data-i="2">③ 原因与征兆</div>
+    <div class="tab" data-i="3">④ 信息泄露</div>
+    <div class="tab" data-i="4">⑤ 选择偏差与分布变化</div>
+    <div class="tab" data-i="5">🔁 易混辨析</div>
+    <div class="tab" data-i="6">✅ 自测</div>
+  </div>
+
+  <!-- 概念1 -->
+  <section class="panel active" data-i="0">
+    <div class="card">
+      <span class="tagline">概念 1 · 对应 Q1</span>
+      <h2>泛化与数据角色</h2>
+      <p class="lead">评价一个模型，一定要用"它没见过的数据"。数据的三种角色不能混。</p>
+      <div class="def"><b>一句话：</b>训练集用来拟合，验证集用来挑选模型/调参，测试集只在最后评价一次。三者各司其职，测试集绝不参与任何选择。</div>
+      <h3>本课的数字锚点</h3>
+      <div class="num">WDBC 569 条 → 固定 70/30 分层划分 = 训练 398 条 / 验证 171 条（seed=1111）</div>
+      <table>
+        <tr><th>角色</th><th>用几次</th><th>本课对应</th></tr>
+        <tr><td>训练集</td><td>反复 fit</td><td>E1–E5 的 398 条</td></tr>
+        <tr><td>验证集</td><td>反复比较</td><td>171 条留出集，用于挑树深度</td></tr>
+        <tr><td>测试集</td><td style="color:var(--red);font-weight:700">只评一次</td><td>E6 中"从未用于挑选的新数据"</td></tr>
+      </table>
+      <div class="warn"><b>⚠ 最易踩的坑：</b>这 171 条留出集是<b>验证集</b>，不是独立测试集。把它改名叫 <code>test</code>，并不会恢复它的独立性——独立性来自"从未参与选择"，不来自名字。</div>
+    </div>
+  </section>
+
+  <!-- 概念2 -->
+  <section class="panel" data-i="1">
+    <div class="card">
+      <span class="tagline">概念 2 · 对应 Q1 / E1-A</span>
+      <h2>欠拟合 vs 过拟合</h2>
+      <p class="lead">看"训练表现"与"验证表现"的组合，就能判读模型处在哪个区域。</p>
+      <div class="def"><b>欠拟合：</b>模型太简单，连训练数据的规律都没学到 → 训练差、验证也差。<br><b>过拟合：</b>模型太复杂，把训练数据的噪声也记住了 → 训练极好、验证掉分。<br><b>合适：</b>验证表现最好，且训练-验证差距不大。</div>
+      <h3>复杂度曲线（决策树深度）</h3>
+      <table>
+        <tr><th>深度</th><th>训练 AUC</th><th>验证 AUC</th><th>判读</th></tr>
+        <tr><td>1</td><td>0.906</td><td>0.867</td><td style="color:var(--amber)">欠拟合</td></tr>
+        <tr><td>2</td><td>0.967</td><td><b>0.927</b></td><td style="color:var(--green)">合适（验证最高）</td></tr>
+        <tr><td>3</td><td>0.985</td><td>0.926</td><td style="color:var(--green)">合适</td></tr>
+        <tr><td>10</td><td>1.000</td><td>0.892</td><td style="color:var(--red)">过拟合</td></tr>
+        <tr><td>不限</td><td>1.000</td><td>0.892</td><td style="color:var(--red)">过拟合</td></tr>
+      </table>
+      <figure><img src="results/fig/fig1_q1_complexity.png" alt="复杂度曲线"><figcaption>图：训练 AUC 一路升到 1，验证 AUC 先升后降——经典的过拟合形态</figcaption></figure>
+      <div class="good"><b>✅ 前沿补充：</b>训练完美 + 验证也好（<b>良性过拟合</b>）是可能的；训练完美 + 验证崩溃（恶性过拟合）也可能。区别在数据结构和归纳偏置，不能只凭"训练 1.0"就判过拟合。</div>
+    </div>
+  </section>
+
+  <!-- 概念3 -->
+  <section class="panel" data-i="2">
+    <div class="card">
+      <span class="tagline">概念 3 · 对应 Q2 / Q3</span>
+      <h2>过拟合的原因与征兆</h2>
+      <div class="grid2">
+        <div class="def"><b>三大原因：</b><br>① 模型复杂度高<br>② 训练样本少<br>③ 无关/噪声特征多</div>
+        <div class="def"><b>三大征兆：</b><br>① 训练-验证差距大<br>② 交叉验证折间波动大<br>③ 个别样本就能左右预测</div>
+      </div>
+      <h3>数字证据</h3>
+      <div class="num">原因③：+300 个噪声特征 → n=40 时验证 AUC 掉 0.031，n=398 时只掉 0.013（样本越少，噪声伤害越大）</div>
+      <figure><img src="results/fig/fig2_q2_learning.png" alt="学习曲线"><figcaption>图：两条学习曲线，有/无噪声特征的差距随样本量增大而收窄</figcaption></figure>
+      <div class="num">征兆②：决策树折间标准差 0.0251 vs 逻辑回归 0.0027（约 9.3 倍）　|　征兆③：删 1 条训练记录，验证概率平均变化最大 0.117</div>
+      <figure><img src="results/fig/fig3_q3_cv_stability.png" alt="折间波动"><figcaption>图：决策树箱体更扁、位置更低且须更长——高方差的直观样子</figcaption></figure>
+      <div class="warn"><b>⚠ 两处别搞错：</b>①折间标准差是<b>稳定性的描述</b>，不是置信区间，不能做"均值±标准差"的推断；②"高影响样本"<b>不等于错误数据</b>，删掉它分数变高也不能当最终结果——你用验证集表现决定删不删，本身就引入了选择偏差。</div>
+    </div>
+  </section>
+
+  <!-- 概念4 -->
+  <section class="panel" data-i="3">
+    <div class="card">
+      <span class="tagline">概念 4 · 对应 Q4 / Q5</span>
+      <h2>信息泄露</h2>
+      <p class="lead">凡是"需要 fit 的步骤"，都只能在训练部分 fit。验证/测试的信息一旦提前漏进来，分数就虚高。</p>
+      <div class="def"><b>五种形式（要能点名）：</b><br>① 全数据标准化　② 全数据特征选择　③ 同一患者跨集合　④ 测试集反复调参　⑤ 增强与划分顺序颠倒</div>
+      <h3>核心对照实验</h3>
+      <table>
+        <tr><th>对照</th><th>错误做法</th><th>正确做法</th></tr>
+        <tr><td>E4 特征筛选（数据无信号）</td><td style="color:var(--red)">0.844（全数据筛选）</td><td style="color:var(--green)">0.496（折内 Pipeline）</td></tr>
+        <tr><td>E3 标准化</td><td>0.9867（全数据 fit，n_seen=569）</td><td>0.9876（仅训练 fit，n_seen=398）</td></tr>
+        <tr><td>E5 患者划分</td><td style="color:var(--red)">0.987（按行，74.9 位患者跨两边）</td><td style="color:var(--green)">0.473（按患者分组，0 重叠）</td></tr>
+      </table>
+      <div class="num">E4 为什么错流程能拿 0.844？先拿全部 180 条的标签挑出 k=20 个特征，验证折的标签已参与筛选 = 提前知道答案；折内筛选则回到 0.496（随机水平）。</div>
+      <div class="good"><b>✅ 正确做法：</b>把 <code>SelectKBest → StandardScaler → 模型</code> 全部放进 Pipeline，每个训练折内重新 fit。E3 影响虽小，但正确做法没有代价，没有理由冒险。</div>
+      <div class="warn"><b>⚠ 删 patient_id 没用：</b>患者的身份指纹已经编码在 40 个 <code>marker_*</code> 特征里。同理，数据增强的副本必须与原始样本分到同一边——正确顺序是<b>先分组划分，再在训练侧增强</b>。</div>
+    </div>
+  </section>
+
+  <!-- 概念5 -->
+  <section class="panel" data-i="4">
+    <div class="card">
+      <span class="tagline">概念 5 · 对应 Q6 / Q7</span>
+      <h2>选择偏差与分布变化</h2>
+      <div class="def"><b>选择偏差：</b>反复用同一份数据挑最高分，会把"运气"当成"能力"，分数虚高。<br><b>分布变化：</b>外部数据掉分不一定是过拟合，也可能是特征与标签的关系变了（捷径特征/ domain shift）。</div>
+      <h3>E6：反复挑最高分</h3>
+      <div class="num">候选数 200：被反复查看的留出集 AUC = 0.675 → 同一模型在新数据上 = 0.500（所有候选本就无预测能力）</div>
+      <figure><img src="results/fig/fig4_q6_selection.png" alt="选择偏差"><figcaption>图：留出集曲线被"挑"上去，新数据曲线始终贴着 0.5</figcaption></figure>
+      <h3>E7：外部掉分不一定是过拟合</h3>
+      <div class="num">含"中心代理"指标：内部 0.9997 → 新中心 0.0005　|　只用疾病指标：内部 0.7498 → 新中心 0.6633</div>
+      <figure><img src="results/fig/fig5_q7_domain_shift.png" alt="外部掉分"><figcaption>图：中心代理指标的关系在新中心反转，AUC 低于 0.5 = 比随机还差</figcaption></figure>
+      <div class="warn"><b>⚠ 别画等号：</b>"外部掉分" ≠ "过拟合"。还可能是病例构成不同、仪器/批次差异、标签定义不同、样本量小导致波动。判断需要：两中心的人群与标签分布、采集流程是否一致、哪些是稳定临床指标、是否有多个外部中心交叉验证。这与第 6 课多重检验同源：看的次数越多，越容易碰到虚高。</div>
+    </div>
+  </section>
+
+  <!-- 易混辨析 -->
+  <section class="panel" data-i="5">
+    <div class="card">
+      <h2>🔁 三对最容易混的概念</h2>
+      <p class="lead">点开每个对比，把左右两栏分清——这是抽查时最常被追问的地方。</p>
+      <div class="grid2">
+        <div class="versus">
+          <div class="vsbox left"><b>折间标准差</b>描述分数稳定性，是离散程度的度量</div><div class="vs">VS</div>
+          <div class="vsbox right"><b>置信区间</b>是统计推断，折间标准差不能替代它</div>
+        </div>
+        <div class="versus">
+          <div class="vsbox left"><b>高影响样本</b>删了让分数变高，只说明模型对它敏感</div><div class="vs">VS</div>
+          <div class="vsbox right"><b>错误数据</b>需要回查标签与来源来证实，不能凭分数判定</div>
+        </div>
+        <div class="versus">
+          <div class="vsbox left"><b>按行划分泄露</b>近重复样本跨集合，改名 test 也救不了</div><div class="vs">VS</div>
+          <div class="vsbox right"><b>按患者分组划分</b>同一患者全在同一边，才谈得上预测新患者</div>
+        </div>
+        <div class="versus">
+          <div class="vsbox left"><b>外部掉分</b>可能是分布变化、批次差异、标签定义不同</div><div class="vs">VS</div>
+          <div class="vsbox right"><b>过拟合</b>只是其中一种可能，不能直接划等号</div>
+        </div>
+      </div>
+      <h3>自测清单（七问）</h3>
+      <table>
+        <tr><td>① 训练/验证/测试的角色分得清吗？</td><td>② 能从曲线标出欠拟合/合适/过拟合吗？</td></tr>
+        <tr><td>③ 分数和预测稳定吗？</td><td>④ 需要 fit 的步骤放在训练折内了吗？</td></tr>
+        <tr><td>⑤ 在预测新患者还是认出旧患者？</td><td>⑥ 测试集是不是只用了"那一次"？</td></tr>
+        <tr><td>⑦ 外部掉分的原因查清了吗？</td><td>⑧ 能设计一个无泄露的评价流程吗？</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <!-- 自测 -->
+  <section class="panel" data-i="6">
+    <div class="card">
+      <h2>✅ 翻转卡自测</h2>
+      <p class="lead">先自己想答案，再点卡片翻面核对。</p>
+      <div class="flip-grid">
+        <div class="flip"><div class="flip-inner"><div class="flip-face flip-front">欠拟合和过拟合怎么区分？<span class="flip-hint">点击翻面</span></div><div class="flip-face flip-back">看训练+验证组合：两边都差=欠拟合；训练极好、验证掉分=过拟合。</div></div></div>
+        <div class="flip"><div class="flip-inner"><div class="flip-face flip-front">E4 无信号数据为何能拿 0.844？<span class="flip-hint">点击翻面</span></div><div class="flip-face flip-back">先用全部标签挑特征，验证折标签提前参与筛选 = 偷看答案。</div></div></div>
+        <div class="flip"><div class="flip-inner"><div class="flip-face flip-front">删掉 patient_id 能解决按行泄露吗？<span class="flip-hint">点击翻面</span></div><div class="flip-face flip-back">不能。患者指纹已编码在 marker 特征里，必须按患者分组划分。</div></div></div>
+        <div class="flip"><div class="flip-inner"><div class="flip-face flip-front">反复挑最高分后，留出集还能当测试集吗？<span class="flip-hint">点击翻面</span></div><div class="flip-face flip-back">不能。它已被用于选择，不再独立；测试集必须最后只用一次。</div></div></div>
+        <div class="flip"><div class="flip-inner"><div class="flip-face flip-front">AUC 低于 0.5 说明什么？<span class="flip-hint">点击翻面</span></div><div class="flip-face flip-back">学到的关系在新数据上反转了，比随机还差（如 E7 的中心代理）。</div></div></div>
+        <div class="flip"><div class="flip-inner"><div class="flip-face flip-front">折间标准差是置信区间吗？<span class="flip-hint">点击翻面</span></div><div class="flip-face flip-back">不是。它只描述稳定性，不能做均值±标准差的统计推断。</div></div></div>
+      </div>
+
+      <h3>随堂小测（点选项即判分）</h3>
+      <div id="quiz"></div>
+      <p style="margin-top:10px">得分：<span id="score">0 / 4</span></p>
+    </div>
+  </section>
+
+  <footer>第 11 讲 · 生物医学数据科学　|　交互手册由实验结果生成 · 配图见 <code>results/fig/</code> · 详细推导见 <code>实验报告_Q1-Q8.md</code></footer>
+</div>
+
+<script>
+  // 标签切换
+  const tabs = document.querySelectorAll('.tab');
+  const panels = document.querySelectorAll('.panel');
+  tabs.forEach(t => t.addEventListener('click', () => {
+    tabs.forEach(x => x.classList.remove('active'));
+    panels.forEach(p => p.classList.remove('active'));
+    t.classList.add('active');
+    panels[Number(t.dataset.i)].classList.add('active');
+    window.scrollTo({top:0, behavior:'smooth'});
+  }));
+
+  // 翻转卡
+  document.querySelectorAll('.flip').forEach(f => f.addEventListener('click', () => f.classList.toggle('flipped')));
+
+  // 小测
+  const quizData = [
+    {q:'1. 决策树深度 10：训练 AUC 1.000、验证 AUC 0.892，这是什么？',
+     opts:['欠拟合','过拟合','恰好合适','良性过拟合'], ans:1,
+     ex:'训练完美但验证掉分 0.108，是典型过拟合；良性过拟合要求验证也好。'},
+    {q:'2. 数据标签完全随机，哪种流程会得到虚高的 AUC？',
+     opts:['每个训练折内做特征选择','先全数据筛选再做 CV','用 Pipeline 包住全部步骤','按患者分组划分'], ans:1,
+     ex:'E4：全数据筛选让验证折标签提前参与挑特征，AUC 虚高到 0.844。'},
+    {q:'3. 从 200 个随机候选里挑出留出集最高者，它在新数据上的 AUC 接近？',
+     opts:['0.675','0.90','0.50','0.30'], ans:2,
+     ex:'E6：所有候选本无预测能力，留出集 0.675 是选择偏差，新数据始终约 0.500。'},
+    {q:'4. 含"中心代理"指标的模型在内部 0.9997、新中心 0.0005，最可能是？',
+     opts:['典型过拟合','分布变化/关系反转','样本量太小','标签噪声'], ans:1,
+     ex:'E7：中心代理指标在新中心与标签关系反转，AUC<0.5 比随机还差；外部掉分不等于过拟合。'}
+  ];
+  const quiz = document.getElementById('quiz');
+  let answered = 0, correct = 0;
+  quizData.forEach((item, qi) => {
+    const box = document.createElement('div'); box.className = 'quiz-q';
+    const p = document.createElement('p'); p.textContent = item.q; box.appendChild(p);
+    item.opts.forEach((o, oi) => {
+      const b = document.createElement('button'); b.className = 'opt'; b.textContent = o;
+      b.onclick = () => {
+        if (box.dataset.done) return;
+        box.dataset.done = '1'; answered++;
+        b.classList.add(oi === item.ans ? 'correct' : 'wrong');
+        if (oi === item.ans) correct++;
+        else box.querySelectorAll('.opt')[item.ans].classList.add('correct');
+        box.querySelector('.explain').classList.add('show');
+        document.getElementById('score').textContent = correct + ' / ' + quizData.length;
+      };
+      box.appendChild(b);
+    });
+    const ex = document.createElement('div'); ex.className = 'explain'; ex.textContent = '解析：' + item.ex;
+    box.appendChild(ex); quiz.appendChild(box);
+  });
+</script>
+</body>
+</html>
