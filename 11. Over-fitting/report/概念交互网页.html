@@ -69,27 +69,31 @@
   .lab-note{font-size:.83rem;color:var(--muted);margin-top:9px;min-height:1.4em}
   .lab-tick{display:flex;justify-content:space-between;font-size:.72rem;color:var(--muted);margin-top:2px}
 
-  /* 概念1：数据流动 */
-  .pool{display:inline-block;background:#1e3a8a;color:#fff;border-radius:12px;padding:16px 20px;font-weight:700;vertical-align:middle}
-  .arrows{display:flex;gap:26px;margin-top:22px;justify-content:center;flex-wrap:wrap}
-  .arrowcol{text-align:center;position:relative;width:180px}
-  .track{height:42px;position:relative;margin:6px 0}
-  .track::before{content:"";position:absolute;left:0;right:0;top:20px;height:3px;background:var(--line);border-radius:2px}
-  .flowdot{position:absolute;top:15px;left:0;width:12px;height:12px;border-radius:50%;background:var(--blue);animation:flow 2.6s linear infinite}
-  .flowdot.d2{animation-delay:.9s}.flowdot.d3{animation-delay:1.8s}
-  .arrowcol.test .flowdot{background:var(--red);animation:flowTest 2.6s ease-in-out infinite}
-  .arrowcol.test .flowdot.d2{animation-delay:.9s}.arrowcol.test .flowdot.d3{animation-delay:1.8s}
-  @keyframes flow{0%{left:0;opacity:0}15%{opacity:1}85%{opacity:1}100%{left:calc(100% - 12px);opacity:0}}
-  @keyframes flowTest{0%{left:0;opacity:0}15%{opacity:1}55%{left:75%;opacity:1}70%{left:55%;opacity:.6}85%{left:75%;opacity:1}100%{left:0;opacity:0}}
-  .bucket{background:#fff;border:2px solid var(--line);border-radius:12px;padding:10px 8px;font-weight:700}
-  .bucket.train{border-color:#93c5fd}.bucket.valid{border-color:#6ee7b7}.bucket.test{border-color:#fca5a5;background:var(--red-soft)}
-  .bucket small{display:block;font-weight:400;color:var(--muted);font-size:.78rem}
-  .dots{display:flex;gap:3px;justify-content:center;flex-wrap:wrap;margin:6px 0;min-height:12px}
-  .dot{width:7px;height:7px;border-radius:50%;background:#93c5fd;animation:pop .35s backwards}
-  .bucket.valid .dot{background:#6ee7b7}.bucket.test .dot{background:#fca5a5}
+  /* 概念1：分配与使用次数 */
   @keyframes pop{from{transform:scale(0);opacity:0}to{transform:scale(1);opacity:1}}
-  .lock{font-size:1.1rem}
-  .use-count{font-size:.78rem;color:var(--muted)}
+  .pool{display:inline-block;background:#1e3a8a;color:#fff;border-radius:12px;padding:12px 18px;font-weight:700;line-height:1.35;text-align:center}
+  .pool small{font-weight:400;font-size:.76rem;opacity:.85}
+  .split-row{display:flex;align-items:center;justify-content:center;gap:16px;flex-wrap:wrap;margin-top:12px}
+  .split-arrow{font-size:1.6rem;color:var(--muted)}
+  .split-targets{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+  .slot{background:#fff;border:2px solid var(--line);border-radius:12px;padding:10px 14px;text-align:center;min-width:104px}
+  .slot small{display:block;font-size:.74rem;color:var(--muted);font-weight:400}
+  .slot b{display:block;font-family:Consolas,monospace;font-size:1.45rem;line-height:1.15}
+  .slot.train{border-color:#93c5fd}.slot.train b{color:#2563eb}
+  .slot.valid{border-color:#6ee7b7}.slot.valid b{color:#059669}
+  .slot.test{border-color:#fca5a5;background:var(--red-soft)}.slot.test b{color:var(--red)}
+  .ledger{margin-top:10px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}
+  .ledger-row{display:grid;grid-template-columns:64px 1fr 52px;align-items:center;gap:10px;padding:9px 12px;border-top:1px solid var(--line);font-size:.84rem;transition:background .35s}
+  .ledger-row:first-child{border-top:0}
+  .ledger-row.hit{background:#f8fafc}
+  .lr-name{font-weight:700}
+  .lr-op{color:var(--muted);line-height:1.45}
+  .lr-count{font-family:Consolas,monospace;font-weight:700;font-size:1.2rem;text-align:right;transition:transform .18s}
+  .lr-count.bump{transform:scale(1.4)}
+  .seal{margin-top:12px;text-align:center;font-size:.88rem;font-weight:700;padding:10px 12px;border-radius:10px;background:var(--red-soft);color:var(--red);border:2px dashed var(--red);transition:.35s}
+  .seal.open{background:#f1f5f9;color:#475569;border-color:#cbd5e1;border-style:solid}
+  .seal.burned{background:#fee2e2;color:#991b1b;animation:shake .45s}
+  @keyframes shake{0%,100%{transform:none}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 
   /* 概念2：拟合曲线 */
   .fit-svg{width:100%;height:auto;display:block}
@@ -112,23 +116,24 @@
   .hint-badge{display:inline-block;background:var(--amber-soft);color:var(--amber);border-radius:8px;padding:4px 10px;font-size:.8rem;font-weight:600;margin-top:8px;opacity:0;transition:opacity .3s}
   .stage.noisy .hint-badge{opacity:1}
 
-  /* 概念4：Pipeline 泄露 */
-  .pipe{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center;margin:10px 0}
-  .pbox{background:#fff;border:2px solid var(--line);border-radius:10px;padding:9px 12px;font-size:.85rem;font-weight:600;min-width:96px;text-align:center;transition:.3s}
-  .pbox small{display:block;color:var(--muted);font-weight:400;font-size:.72rem}
-  .parrow{color:var(--muted);font-size:1.2rem}
-  .leak-line{position:relative;width:100%;height:120px;pointer-events:none}
-  .leak-path{fill:none;stroke:var(--red);stroke-width:3;stroke-dasharray:9 6;opacity:0;animation:dash 1s linear infinite;transition:opacity .3s}
-  @keyframes dash{to{stroke-dashoffset:-30}}
-  .stage.leaky .leak-path{opacity:1}
-  .stage.leaky .pbox.sel,.stage.leaky .pbox.std{border-color:var(--red);background:var(--red-soft);box-shadow:0 0 0 4px rgba(220,38,38,.12)}
-  .stage.clean .pbox.sel,.stage.clean .pbox.std{border-color:var(--green);background:var(--green-soft)}
-  .fold-dots{display:flex;gap:7px;justify-content:center;margin-top:14px;flex-wrap:wrap}
-  .patient{display:flex;gap:3px;padding:5px 8px;border-radius:9px;transition:.5s}
-  .patient span{width:9px;height:9px;border-radius:50%;display:inline-block;transition:.5s}
-  .patient.split{border:2px dashed var(--red)}
-  .patient.split span:nth-child(2),.patient.split span:nth-child(4){transform:translateX(80px);background:var(--red)!important}
-  .patient.grouped{border:2px solid var(--green);background:var(--green-soft)}
+  /* 概念4：Pipeline 泄露（单张 SVG，箭头必然落在盒子上） */
+  .pipe-svg{width:100%;height:auto;display:block;margin-top:6px}
+  .pipe-svg text{font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+  .pipe-svg .leak-only,.pipe-svg .clean-only{transition:opacity .45s ease}
+  .pipe-svg .box{transition:opacity .35s}
+  .flow-dot{animation:travel 2.4s linear infinite}
+  @keyframes travel{0%{opacity:0;transform:translateX(0)}12%{opacity:1}88%{opacity:1}100%{opacity:0;transform:translateX(30px)}}
+  .zone-wrap{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}
+  .zone{border:2px dashed var(--line);border-radius:12px;padding:10px;min-height:100px;background:#fff;transition:border-color .35s,background .35s}
+  .zone-train{border-color:#93c5fd}
+  .zone-valid{border-color:#6ee7b7}
+  .zone.leaked{border-color:var(--red);background:var(--red-soft)}
+  .zone-h{font-size:.76rem;font-weight:700;color:var(--muted);margin-bottom:8px;letter-spacing:.03em}
+  .chips{display:flex;flex-wrap:wrap;gap:7px}
+  .chip{border:1px solid var(--line);border-radius:9px;padding:4px 8px;font-size:.75rem;display:inline-flex;align-items:center;gap:5px;background:#fff;animation:pop .3s backwards}
+  .chip i{width:8px;height:8px;border-radius:50%;display:inline-block}
+  .chip.dup{border:2px dashed var(--red);background:var(--red-soft)}
+  .chip .tag{font-size:.66rem;color:var(--red);font-weight:700}
 
   /* 概念5：选择偏差 */
   .sel-bars{display:flex;align-items:flex-end;gap:3px;height:140px;padding:0 6px;border-bottom:2px solid var(--line)}
@@ -136,9 +141,9 @@
   .sel-bar.chosen{background:linear-gradient(180deg,#fca5a5,#dc2626);box-shadow:0 0 0 3px rgba(220,38,38,.25)}
   .sel-bar.mid{background:linear-gradient(180deg,#fcd34d,#f59e0b)}
   .shift-svg{width:100%;height:auto;display:block}
-  .shift-svg .grp{transition:opacity .6s}
-  .shift-svg .hidden{opacity:0}
-  .boundary{transition:transform .8s ease;transform-origin:center}
+  .shift-svg .pt{transition:cy .85s cubic-bezier(.4,0,.2,1),opacity .45s,stroke .45s,stroke-width .45s}
+  .shift-svg .pt.bad{stroke:#dc2626;stroke-width:2.5;opacity:.5}
+  .shift-svg .readout{font-family:Consolas,monospace;font-weight:700}
 
   /* 易混/测验 */
   .versus{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;margin:12px 0}
@@ -198,29 +203,46 @@
     <div class="card">
       <span class="tagline">概念 1 · 动画演示</span>
       <h2>泛化与数据角色</h2>
-      <p class="lead">看动画：数据从同一个池子流出来，但三份数据的"使用次数"完全不同。</p>
+      <p class="lead">三种角色的区别不在名字，而在<strong>“被用过几次”</strong>。先看 569 条怎么分，再看每一份各自能用几次。</p>
       <div class="stage" id="stage1">
-        <div class="stage-title">数据角色流动</div>
-        <div style="text-align:center"><div class="pool">📦 原始数据集（569 条）</div></div>
-        <div class="arrows">
-          <div class="arrowcol train">
-            <div class="track"><div class="flowdot"></div><div class="flowdot d2"></div><div class="flowdot d3"></div></div>
-            <div class="bucket train">训练集 <small>反复 fit</small><div class="dots" id="dots-train"></div><div class="use-count">用无数次</div></div>
-          </div>
-          <div class="arrowcol valid">
-            <div class="track"><div class="flowdot" style="background:#34d399"></div><div class="flowdot d2" style="background:#34d399"></div><div class="flowdot d3" style="background:#34d399"></div></div>
-            <div class="bucket valid">验证集 <small>反复比较、挑模型</small><div class="dots" id="dots-valid"></div><div class="use-count">用很多次</div></div>
-          </div>
-          <div class="arrowcol test">
-            <div class="track"><div class="flowdot"></div><div class="flowdot d2"></div><div class="flowdot d3"></div></div>
-            <div class="bucket test"><span class="lock">🔒</span> 测试集 <small>最后才开箱</small><div class="dots" id="dots-test"></div><div class="use-count" style="color:var(--red);font-weight:700">只能用一次</div></div>
+        <div class="stage-title">① 分配：569 条去了哪里</div>
+        <div class="split-row">
+          <div class="pool">原始数据集<br><small>569 条</small></div>
+          <div class="split-arrow">→</div>
+          <div class="split-targets">
+            <div class="slot train">训练集<b id="n-train">0</b><small>用来 fit</small></div>
+            <div class="slot valid">验证集<b id="n-valid">0</b><small>用来挑模型</small></div>
+            <div class="slot test">测试集<b id="n-test">0</b><small>本课没有</small></div>
           </div>
         </div>
+
+        <div class="stage-title" style="margin-top:20px">② 使用次数：真正的区别在这里</div>
+        <div class="ledger">
+          <div class="ledger-row" id="row-train">
+            <span class="lr-name" style="color:#2563eb">训练集</span>
+            <span class="lr-op">可以反复 fit，次数不设上限 —— 它本来就不负责“评价”</span>
+            <span class="lr-count" id="c-train">0</span>
+          </div>
+          <div class="ledger-row" id="row-valid">
+            <span class="lr-name" style="color:#059669">验证集</span>
+            <span class="lr-op">比一次高一次；每多比一个模型，它的最高分就虚一分</span>
+            <span class="lr-count" id="c-valid">0</span>
+          </div>
+          <div class="ledger-row" id="row-test">
+            <span class="lr-name" style="color:var(--red)">测试集</span>
+            <span class="lr-op">只能撕开一次，评完即封 —— 所以它说的话算数</span>
+            <span class="lr-count" id="c-test">0</span>
+          </div>
+        </div>
+        <div class="seal" id="seal">🔒 封条完好：这一份还没被任何人看过</div>
       </div>
       <div class="controls">
-        <button class="btn" onclick="replayFlow()">▶ 重播数据流动</button>
+        <button class="btn" onclick="useTrain()">在训练集上再 fit 一次</button>
+        <button class="btn green" onclick="useValid()">在验证集上再比一个模型</button>
+        <button class="btn red" onclick="openTest()">撕开测试集评一次</button>
+        <button class="btn" onclick="resetLedger()">↺ 重置</button>
       </div>
-      <p class="caption">注意红色小球：它试图进入测试集，却被"锁"挡了回去——测试集不参与任何挑选，这是它独立的原因。</p>
+      <p class="caption" id="s1-caption">先跑一遍分配：注意测试集分到的是 0 条 —— 本课的 171 条其实已经当验证集用掉了，独立测试集从一开始就不存在。</p>
     </div>
     <div class="card">
       <div class="def"><b>一句话：</b>训练集拟合、验证集挑选、测试集最后只评一次。评价一定要用模型"没见过"的数据。</div>
@@ -340,19 +362,92 @@
     <div class="card">
       <span class="tagline">概念 4 · 动画演示</span>
       <h2>信息泄露</h2>
-      <p class="lead">核心一句话：需要 fit 的步骤，只能在训练部分 fit。切到"错误流程"，看红线怎么偷看答案。</p>
+      <p class="lead">唯一的区别是<strong>fit 发生在哪条道上</strong>：学参数只能看训练折，验证折只允许被“变换 + 打分”。</p>
       <div class="stage" id="stage4">
-        <div class="stage-title">Pipeline：验证折的信息有没有漏进特征选择/标准化？</div>
-        <div class="pipe">
-          <div class="pbox">划分<small>训练 / 验证</small></div><span class="parrow">→</span>
-          <div class="pbox sel">特征选择<small>SelectKBest</small></div><span class="parrow">→</span>
-          <div class="pbox std">标准化<small>StandardScaler</small></div><span class="parrow">→</span>
-          <div class="pbox">模型<small>LogisticRegression</small></div>
-        </div>
-        <svg class="leak-line" viewBox="0 0 640 120" width="100%" height="120">
-          <text x="250" y="40" font-size="13" fill="#dc2626" font-weight="700">验证折的标签 ⚠</text>
-          <path class="leak-path" d="M300,45 C280,80 235,85 185,80 M300,45 C330,85 390,85 445,80"/>
-          <text x="250" y="112" font-size="12" fill="#5b6b7c">虚线 = 不该发生的信息流动（偷看答案）</text>
+        <div class="stage-title">Pipeline：验证折的信息有没有漏进特征选择 / 标准化？</div>
+        <svg class="pipe-svg is-leaky" id="pipe-svg" viewBox="0 0 660 280">
+          <defs>
+            <marker id="p4a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M0,0 L10,5 L0,10 z" fill="#94a3b8"/></marker>
+            <marker id="p4r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M0,0 L10,5 L0,10 z" fill="#dc2626"/></marker>
+            <marker id="p4b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker>
+          </defs>
+
+          <text x="104" y="30" font-size="9.5" fill="#64748b">上道 = 训练折 398 条　　↓　　下道 = 验证折 171 条</text>
+
+          <rect x="6" y="44" width="60" height="208" rx="10" fill="#fff" stroke="#cbd5e1" stroke-width="2"/>
+          <text x="36" y="130" font-size="12.5" font-weight="700" fill="#334155" text-anchor="middle">划分</text>
+          <text x="36" y="150" font-size="9" fill="#64748b" text-anchor="middle">398 / 171</text>
+
+          <!-- ===== 错误流程：fit 跨了两条道 ===== -->
+          <g class="leak-only" id="g-leak">
+            <line x1="66" y1="100" x2="100" y2="100" stroke="#94a3b8" stroke-width="2" marker-end="url(#p4a)"/>
+            <line x1="66" y1="210" x2="100" y2="210" stroke="#dc2626" stroke-width="2.5" stroke-dasharray="6 4" marker-end="url(#p4r)"/>
+            <circle class="flow-dot" cx="70" cy="210" r="3.6" fill="#dc2626"/>
+            <circle class="flow-dot" cx="70" cy="210" r="3.6" fill="#dc2626" style="animation-delay:1.2s"/>
+
+            <rect x="104" y="72" width="168" height="166" rx="12" fill="#fef2f2" stroke="#dc2626" stroke-width="2"/>
+            <text x="188" y="146" font-size="12.5" font-weight="700" fill="#b91c1c" text-anchor="middle">特征选择 + 标准化</text>
+            <text x="188" y="168" font-size="10" fill="#7f1d1d" text-anchor="middle">在全部 569 条上一起 fit</text>
+            <text x="188" y="196" font-size="10" font-weight="700" fill="#dc2626" text-anchor="middle">❌ 验证折的样本也参与了</text>
+            <text x="188" y="214" font-size="10" font-weight="700" fill="#dc2626" text-anchor="middle">“挑特征 / 算均值”</text>
+            <text x="188" y="258" font-size="9.5" fill="#dc2626" text-anchor="middle">红箭头 = 验证折连标签一起流进了 fit</text>
+
+            <line x1="272" y1="100" x2="310" y2="100" stroke="#94a3b8" stroke-width="2" marker-end="url(#p4a)"/>
+            <line x1="272" y1="210" x2="310" y2="210" stroke="#94a3b8" stroke-width="2" marker-end="url(#p4a)"/>
+
+            <rect x="312" y="72" width="120" height="56" rx="12" fill="#fff" stroke="#cbd5e1" stroke-width="2"/>
+            <text x="372" y="96" font-size="12.5" font-weight="700" fill="#334155" text-anchor="middle">模型</text>
+            <text x="372" y="114" font-size="9" fill="#64748b" text-anchor="middle">LogisticRegression</text>
+
+            <rect x="312" y="182" width="120" height="56" rx="12" fill="#fff" stroke="#cbd5e1" stroke-width="2"/>
+            <text x="372" y="206" font-size="12" font-weight="700" fill="#334155" text-anchor="middle">验证折打分</text>
+            <text x="372" y="224" font-size="10" fill="#64748b" text-anchor="middle">AUC 0.844</text>
+
+            <line x1="372" y1="128" x2="372" y2="180" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#p4a)"/>
+            <text x="380" y="158" font-size="9" fill="#94a3b8">打分</text>
+
+            <text x="452" y="200" font-size="30" font-weight="700" fill="#dc2626">0.844</text>
+            <text x="452" y="222" font-size="10" fill="#dc2626">看着很成功 —— 但它是</text>
+            <text x="452" y="238" font-size="10" fill="#dc2626">在“看过答案”的数据上得到的</text>
+          </g>
+
+          <!-- ===== 正确流程：fit 只在训练道 ===== -->
+          <g class="clean-only" id="g-clean" style="display:none">
+            <line x1="66" y1="100" x2="100" y2="100" stroke="#94a3b8" stroke-width="2" marker-end="url(#p4a)"/>
+            <line x1="66" y1="210" x2="100" y2="210" stroke="#94a3b8" stroke-width="2" marker-end="url(#p4a)"/>
+
+            <rect x="104" y="72" width="168" height="56" rx="12" fill="#ecfdf5" stroke="#059669" stroke-width="2"/>
+            <text x="188" y="95" font-size="11.5" font-weight="700" fill="#047857" text-anchor="middle">fit：只用训练折 398 条</text>
+            <text x="188" y="114" font-size="9.5" fill="#065f46" text-anchor="middle">挑特征、算均值方差</text>
+
+            <rect x="104" y="182" width="168" height="56" rx="12" fill="#eff6ff" stroke="#2563eb" stroke-width="2" stroke-dasharray="6 4"/>
+            <text x="188" y="205" font-size="11.5" font-weight="700" fill="#1d4ed8" text-anchor="middle">transform：套用训练折参数</text>
+            <text x="188" y="224" font-size="9.5" fill="#1e40af" text-anchor="middle">只做变换，不看验证折标签</text>
+
+            <line x1="188" y1="128" x2="188" y2="180" stroke="#2563eb" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#p4b)"/>
+            <text x="196" y="158" font-size="9" fill="#2563eb">参数往下传（允许）</text>
+
+            <line x1="272" y1="100" x2="310" y2="100" stroke="#94a3b8" stroke-width="2" marker-end="url(#p4a)"/>
+            <line x1="272" y1="210" x2="310" y2="210" stroke="#94a3b8" stroke-width="2" marker-end="url(#p4a)"/>
+
+            <rect x="312" y="72" width="120" height="56" rx="12" fill="#fff" stroke="#cbd5e1" stroke-width="2"/>
+            <text x="372" y="96" font-size="12.5" font-weight="700" fill="#334155" text-anchor="middle">模型</text>
+            <text x="372" y="114" font-size="9" fill="#64748b" text-anchor="middle">LogisticRegression</text>
+
+            <rect x="312" y="182" width="120" height="56" rx="12" fill="#fff" stroke="#cbd5e1" stroke-width="2"/>
+            <text x="372" y="206" font-size="12" font-weight="700" fill="#334155" text-anchor="middle">验证折打分</text>
+            <text x="372" y="224" font-size="10" fill="#64748b" text-anchor="middle">AUC 0.496</text>
+
+            <line x1="372" y1="128" x2="372" y2="180" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#p4a)"/>
+            <text x="380" y="158" font-size="9" fill="#94a3b8">打分</text>
+
+            <text x="452" y="200" font-size="30" font-weight="700" fill="#059669">0.496</text>
+            <text x="452" y="222" font-size="10" fill="#047857">≈ 随机猜 —— 这才是</text>
+            <text x="452" y="238" font-size="10" fill="#047857">这份数据的真实水平</text>
+          </g>
         </svg>
       </div>
       <div class="controls">
@@ -363,8 +458,11 @@
 
       <h3>另一种泄露：同一患者跨集合</h3>
       <div class="stage" id="stage4b">
-        <div class="stage-title">4 位患者，每人 4 条记录 —— 同色属于同一人</div>
-        <div class="fold-dots" id="patient-dots"></div>
+        <div class="stage-title">4 位患者、每人 4 条记录 —— 颜色相同 = 同一个人</div>
+        <div class="zone-wrap">
+          <div class="zone zone-train"><div class="zone-h">训练区</div><div class="chips" id="chips-train"></div></div>
+          <div class="zone zone-valid"><div class="zone-h">验证区</div><div class="chips" id="chips-valid"></div></div>
+        </div>
       </div>
       <div class="controls">
         <button class="btn red on" id="split-btn" onclick="setPatient(false)">❌ 按行划分（拆散患者）</button>
@@ -401,28 +499,33 @@
         <button class="btn" onclick="resetSel()">↺ 重置</button>
       </div>
 
-      <h3>再看分布变化：关系反转，模型就崩了</h3>
+      <h3>再看分布变化：模型带走的只有一条线，数据却整体翻了面</h3>
       <div class="stage" id="stage5b">
-        <div class="stage-title">同一个"中心代理"指标，换中心后与标签的关系反过来</div>
-        <svg class="shift-svg" id="shift-svg" viewBox="0 0 560 220">
-          <line class="axis" x1="40" y1="195" x2="530" y2="195"/><line class="axis" x1="40" y1="10" x2="40" y2="195"/>
-          <g id="site-original">
-            <g id="orig-blue"></g><g id="orig-red"></g>
-            <line class="boundary" x1="180" y1="15" x2="300" y2="190" stroke="#0f172a" stroke-width="2" stroke-dasharray="6 5"/>
-          </g>
-          <g id="site-new" class="hidden">
-            <g id="new-blue"></g><g id="new-red"></g>
-            <line class="boundary" x1="300" y1="15" x2="180" y2="190" stroke="#0f172a" stroke-width="2" stroke-dasharray="6 5"/>
-          </g>
-          <text x="150" y="215" font-size="12" fill="#5b6b7c">原中心：代理指标与标签正相关</text>
-          <text x="360" y="215" font-size="12" fill="#5b6b7c">新中心：关系反转</text>
+        <div class="stage-title">静的是<b>分界线</b>（在原中心学到的），动的是<b>每次测量到的值</b></div>
+        <svg class="shift-svg" id="shift-svg" viewBox="0 0 560 250">
+          <line class="axis" x1="40" y1="216" x2="536" y2="216"/>
+          <line class="axis" x1="40" y1="40" x2="40" y2="216"/>
+
+          <text id="shift-auc" x="530" y="26" text-anchor="end" font-size="12" font-weight="700" fill="#059669">AUC 0.9997</text>
+          <circle cx="58" cy="24" r="4.5" fill="#dc2626"/><text x="68" y="28" font-size="9.5" fill="#64748b">恶性</text>
+          <circle cx="108" cy="24" r="4.5" fill="#2563eb"/><text x="118" y="28" font-size="9.5" fill="#64748b">良性</text>
+
+          <text transform="translate(26,150) rotate(-90)" font-size="9.5" fill="#64748b" text-anchor="middle">中心代理指标读数</text>
+          <text x="40" y="240" font-size="9.5" fill="#64748b">14 位受试者</text>
+
+          <line x1="40" y1="120" x2="536" y2="120" stroke="#0f172a" stroke-width="1.8" stroke-dasharray="7 5"/>
+          <text x="528" y="139" font-size="9" fill="#64748b" text-anchor="end">分界线：模型从原中心学到的全部</text>
+          <text x="528" y="58" font-size="9" fill="#94a3b8" text-anchor="end">↑ 落在这一侧 → 判为恶性</text>
+          <text x="528" y="204" font-size="9" fill="#94a3b8" text-anchor="end">↓ 落在这一侧 → 判为良性</text>
+
+          <g id="shift-points"></g>
         </svg>
       </div>
       <div class="controls">
-        <button class="btn on" id="orig-site" onclick="setSite('orig')">原中心（AUC 0.9997）</button>
-        <button class="btn red" id="new-site" onclick="setSite('new')">新中心（AUC 0.0005）</button>
+        <button class="btn on" id="orig-site" onclick="setSite('orig')">📍 原中心（手册上的曲线）</button>
+        <button class="btn red" id="new-site" onclick="setSite('new')">🔄 把同样的样本搬到新中心测</button>
       </div>
-      <p class="caption">AUC 低于 0.5 = 比随机猜还差：模型学到的关系在新中心<b>反转</b>了。这叫分布变化/捷径特征，<b>不等于过拟合</b>。</p>
+      <p class="caption" id="shift-caption">原中心：恶性读数高、良性读数低，分界线把 14 人全分对。</p>
     </div>
     <div class="card">
       <div class="def"><b>选择偏差：</b>反复用同一份数据挑最高分，把运气当成能力。<b>分布变化：</b>外部掉分不一定是过拟合，可能是特征与标签的关系变了。</div>
@@ -567,17 +670,72 @@ tabs.forEach(t => t.addEventListener('click', () => {
   window.scrollTo({top:0,behavior:'smooth'});
 }));
 
-/* ---------- 概念1：数据流动 ---------- */
-function replayFlow(){
-  ['dots-train','dots-valid','dots-test'].forEach(id => {
-    const box = document.getElementById(id); box.innerHTML = '';
-    for(let i=0;i<12;i++){
-      const d = document.createElement('span'); d.className = 'dot';
-      d.style.animationDelay = (i*0.07)+'s'; box.appendChild(d);
-    }
-  });
+/* ---------- 概念1：分配与使用次数 ---------- */
+const s1 = {train:0, valid:0, test:0, opened:0};
+function countTo(id, target, dur){
+  const el=document.getElementById(id); const t0=performance.now();
+  function tick(now){
+    const p=Math.min(1,(now-t0)/dur);
+    const v=Math.round(target*(1-Math.pow(1-p,3)));
+    el.textContent=v;
+    if(p<1) requestAnimationFrame(tick); else el.textContent=target;
+  }
+  requestAnimationFrame(tick);
 }
-replayFlow();
+function s1Caption(t){ document.getElementById('s1-caption').textContent=t; }
+function bump(id){
+  const el=document.getElementById(id); el.classList.add('bump');
+  setTimeout(()=>el.classList.remove('bump'),220);
+}
+function flashRow(id){
+  const r=document.getElementById(id); r.classList.add('hit');
+  setTimeout(()=>r.classList.remove('hit'),450);
+}
+function countUp(){
+  countTo('n-train',398,1100); countTo('n-valid',171,1000); countTo('n-test',0,400);
+}
+function useTrain(){
+  s1.train++;
+  document.getElementById('c-train').textContent = s1.train;
+  bump('c-train'); flashRow('row-train');
+  s1Caption('第 '+s1.train+' 次拟合。训练集用多少次都不影响结论——它不参与任何"横向比较"，考它自己等于作弊。');
+}
+function useValid(){
+  s1.valid++;
+  document.getElementById('c-valid').textContent = s1.valid;
+  bump('c-valid'); flashRow('row-valid');
+  const msg = s1.valid===1
+    ? '比了 1 个模型：此刻分数还算"一次评价"。'
+    : (s1.valid<=5
+      ? '比了 '+s1.valid+' 个模型：已经在这份数据上取过 '+s1.valid+' 次最大值，分数开始偏乐观（E6 里 5 个候选就虚高 0.077）。'
+      : '比了 '+s1.valid+' 个模型：这份验证集的"最高分"基本是运气（E6：200 个候选虚高 0.175，换到新数据仍只有 0.50）。');
+  s1Caption(msg);
+}
+function openTest(){
+  const seal=document.getElementById('seal');
+  s1.test++;
+  document.getElementById('c-test').textContent = s1.test;
+  bump('c-test'); flashRow('row-test');
+  if(s1.opened===0){
+    s1.opened=1; seal.className='seal open';
+    seal.textContent='✂️ 封条已撕开：唯一一次评价用掉了 —— 这一刻的分数还算数';
+    s1Caption('撕开之前它没参与任何选择，所以它说的话算数；撕开之后它就被"用过"了，不能再用第二次。');
+  }else{
+    seal.className='seal burned';
+    seal.textContent='⚠️ 第 '+s1.test+' 次使用 —— 它已经退回成第二个验证集，不再是独立证据';
+    s1Caption('这就是"把它改名叫 test 也没用"的含义：独立性取决于被用了几次，不取决于名字。');
+  }
+  setTimeout(()=>{ if(s1.test>1) seal.className='seal open'; },600);
+}
+function resetLedger(){
+  s1.train=0; s1.valid=0; s1.test=0; s1.opened=0;
+  ['c-train','c-valid','c-test'].forEach(id=>document.getElementById(id).textContent='0');
+  const seal=document.getElementById('seal');
+  seal.className='seal'; seal.textContent='🔒 封条完好：这一份还没被任何人看过';
+  s1Caption('先跑一遍分配：注意测试集分到的是 0 条 —— 本课的 171 条其实已经当验证集用掉了，独立测试集从一开始就不存在。');
+  countUp();
+}
+countUp();
 
 /* ---------- 概念2：拟合曲线 ---------- */
 const fitData = [];
@@ -682,35 +840,39 @@ function toggleNoise(){
 
 /* ---------- 概念4：Pipeline 泄露 ---------- */
 function setLeak(leaky){
-  const s=document.getElementById('stage4');
-  s.classList.toggle('leaky',leaky); s.classList.toggle('clean',!leaky);
+  document.getElementById('g-leak').style.display = leaky?'inline':'none';
+  document.getElementById('g-clean').style.display = leaky?'none':'inline';
   document.getElementById('leak-btn').classList.toggle('on',leaky);
   document.getElementById('clean-btn').classList.toggle('on',!leaky);
-  document.getElementById('leak-caption').textContent = leaky
-    ? '红线亮起：先用全部标签挑特征、全数据标准化 → 验证信息泄露，AUC 虚高到 0.844。'
-    : '红线消失：筛选、标准化、模型全部放进 Pipeline，每个训练折内重新 fit → AUC 回到 0.496（随机水平）。';
+  document.getElementById('leak-caption').innerHTML = leaky
+    ? '<b>错误流程：</b>特征筛选与标准化跨过两条道一起 fit —— 验证折的标签顺着红箭头流进了中间那个盒子。0.844 里有相当一部分，是把答案提前看了一眼。'
+    : '<b>正确流程：</b>fit 只吃训练折 398 条；验证折只被 transform 和打分，全程不贡献标签。AUC 掉回 0.496 —— 这才是数据的真实水平。';
 }
 setLeak(true);
 
 /* ---------- 概念4：患者划分 ---------- */
-const colors=['#2563eb','#059669','#d97706','#7c3aed'];
-const pBox=document.getElementById('patient-dots');
-for(let p=0;p<4;p++){
-  const wrap=document.createElement('div'); wrap.className='patient'; wrap.dataset.patient=p;
-  for(let v=0;v<4;v++){
-    const s=document.createElement('span'); s.style.background=colors[p]; wrap.appendChild(s);
-  }
-  pBox.appendChild(wrap);
+const pColors=['#2563eb','#059669','#d97706','#7c3aed'];
+function chipHTML(p, n, dup){
+  let dots='';
+  for(let i=0;i<n;i++) dots+='<i style="background:'+pColors[p]+'"></i>';
+  return '<span class="chip'+(dup?' dup':'')+'">P'+(p+1)+dots+(dup?'<span class="tag">同一人</span>':'')+'</span>';
 }
 function setPatient(grouped){
-  document.querySelectorAll('.patient').forEach(el=>{
-    el.classList.toggle('grouped',grouped); el.classList.toggle('split',!grouped);
-  });
+  const tr=[], va=[];
+  if(grouped){
+    tr.push(chipHTML(0,4), chipHTML(1,4));
+    va.push(chipHTML(2,4), chipHTML(3,4));
+  }else{
+    [0,1,2,3].forEach(p=>{ tr.push(chipHTML(p,2)); va.push(chipHTML(p,2,true)); });
+  }
+  document.getElementById('chips-train').innerHTML = tr.join('');
+  document.getElementById('chips-valid').innerHTML = va.join('');
+  document.querySelector('.zone-valid').classList.toggle('leaked',!grouped);
   document.getElementById('split-btn').classList.toggle('on',!grouped);
   document.getElementById('group-btn').classList.toggle('on',grouped);
-  document.getElementById('patient-caption').textContent = grouped
-    ? '绿色实线框：同一患者的 4 条记录全在同一边 → AUC 0.473（新患者没有可推广信号，接近随机）。'
-    : '红色虚线框：同一患者的记录被拆到训练和验证两边，1-NN 只需"认出旧患者" —— AUC 虚高到 0.987。';
+  document.getElementById('patient-caption').innerHTML = grouped
+    ? '验证区的 P3、P4 在训练区<b>从未出现</b> → 1-NN 只能靠真正的组学信号，AUC 0.473（接近随机）。'
+    : '验证区里 4 位患者<b>全都在训练区出现过</b>（红色虚线"同一人"）→ 1-NN 只要认出这位患者，就能复述他训练时那两条的标签，AUC 虚高到 0.987。';
 }
 setPatient(false);
 
@@ -753,24 +915,55 @@ function resetSel(){
 }
 drawSel(baseAuc,-1);
 
-/* ---------- 概念5：分布变化 ---------- */
-function fillSite(id, y, color){
-  const grp=document.getElementById(id);
-  for(let i=0;i<14;i++){
+/* ---------- 概念5：分布变化（分界线不动，数据翻面） ---------- */
+const shiftPts = [];
+(function(){
+  const g = document.getElementById('shift-points');
+  const mid = 120;
+  let k=0;
+  // 恶性：原中心读数高（落在分界线上方）
+  [0,1,2,3,4,5,6].forEach(i=>{
+    shiftPts.push({y:62+(i%3)*12, c:'#dc2626', x:70+i*62});
+  });
+  // 良性：原中心读数低（落在分界线下方）
+  [0,1,2,3,4,5,6].forEach(i=>{
+    shiftPts.push({y:146+(i%3)*12, c:'#2563eb', x:70+i*62});
+  });
+  shiftPts.forEach(p=>{
     const c=document.createElementNS('http://www.w3.org/2000/svg','circle');
-    c.setAttribute('cx',70+i*31); c.setAttribute('cy',y+((i*11)%9-4)*3);
-    c.setAttribute('r','5'); c.setAttribute('fill',color); grp.appendChild(c);
+    c.setAttribute('cx',p.x); c.setAttribute('cy',p.y); c.setAttribute('r','6');
+    c.setAttribute('fill',p.c); c.setAttribute('fill-opacity','.85');
+    c.setAttribute('class','pt');
+    g.appendChild(c);
+    p.el=c; p.cur=p.y;
+    // 翻面 = 关于分界线镜像：y' = 2*mid - y
+  });
+})();
+let shiftState='orig';
+
+function setSite(which){
+  shiftState=which;
+  const flip = which==='new';
+  shiftPts.forEach(p=>{
+    const target = flip ? (240-p.y) : p.y;
+    p.el.setAttribute('cy', target);
+    p.cur = target;
+    p.el.classList.toggle('bad', flip);
+  });
+  document.getElementById('orig-site').classList.toggle('on',!flip);
+  document.getElementById('new-site').classList.toggle('on',flip);
+  const auc=document.getElementById('shift-auc');
+  if(flip){
+    auc.textContent='AUC 0.0005'; auc.setAttribute('fill','#dc2626');
+    document.getElementById('shift-caption').innerHTML =
+      '同样 14 个人、同样的诊断，新中心把读数整体翻了个向：恶性读数变低、良性变高。模型只会用它学到的<b>那条线</b>，于是 14 人<b>全部分到对面</b>。这不是过拟合——它在原中心一直是对的。';
+  }else{
+    auc.textContent='AUC 0.9997'; auc.setAttribute('fill','#059669');
+    document.getElementById('shift-caption').innerHTML =
+      '原中心：恶性读数高、良性读数低，分界线把 14 人全分对。注意模型学到的其实只是<b>一条阈值线</b>，它不知道这个指标为什么有用。';
   }
 }
-// 原中心：蓝在上、红在下（正关系）；新中心：蓝在下、红在上（关系反转）
-fillSite('orig-blue',55,'#2563eb'); fillSite('orig-red',140,'#dc2626');
-fillSite('new-blue',140,'#2563eb'); fillSite('new-red',55,'#dc2626');
-function setSite(which){
-  document.getElementById('site-original').classList.toggle('hidden',which!=='orig');
-  document.getElementById('site-new').classList.toggle('hidden',which==='orig');
-  document.getElementById('orig-site').classList.toggle('on',which==='orig');
-  document.getElementById('new-site').classList.toggle('on',which==='new');
-}
+setSite('orig');
 
 /* ---------- 参数实验台（数值来自实跑 CSV，seed=1111） ---------- */
 // E1-A 决策树深度
