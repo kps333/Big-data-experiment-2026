@@ -1,0 +1,488 @@
+\documentclass[10pt,twocolumn,letterpaper]{article}
+
+% ---------- CVPR 官方样式 ----------
+\usepackage[final]{cvpr}
+
+% ---------- 中文支持（XeLaTeX，系统字体） ----------
+\usepackage{fontspec}
+\setmainfont{simsun.ttc}[Path=C:/Windows/Fonts/, BoldFont={simhei.ttf}, ItalicFont={simkai.ttf}]
+\setsansfont{simhei.ttf}[Path=C:/Windows/Fonts/]
+\setmonofont{consola.ttf}[Path=C:/Windows/Fonts/, Scale=0.92]
+\XeTeXlinebreaklocale "zh"
+\XeTeXlinebreakskip = 0pt plus 0.08pt minus 0.02pt
+
+% ---------- 常规宏包 ----------
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{multirow}
+\usepackage{enumitem}
+\setlist{nosep,leftmargin=1.2em}
+\usepackage[breaklinks,colorlinks,linkcolor=black,citecolor=black,urlcolor=blue]{hyperref}
+
+\newcommand{\best}[1]{\textbf{#1}}
+\newcommand{\tabfont}{\fontsize{8}{9.6}\selectfont}
+
+\begin{document}
+
+\title{欠拟合与过拟合的识别：一个可复现的实证研究}
+\author{Liquan Lin\\ Xiamen University\\ \texttt{github.com/kps333/Big-data-experiment-2026}}
+\maketitle
+
+\begin{abstract}
+A model that looks excellent on its own reported split may still be untrustworthy.
+We build a small, fully reproducible evidence base that isolates five distinct
+geneses of spuriously high scores---insufficient or excessive model complexity,
+data leakage, adaptive model selection, and distribution shift---and measures each
+one on the Wisconsin Diagnostic Breast Cancer (WDBC) dataset plus two synthetic
+controls. Using a single fixed protocol (seed 1111; 398/171 stratified split;
+AUC as the sole metric), we obtain clean, quantitative signatures: a decision tree
+peaks at validation AUC 0.9267 at depth 2 and decays monotonically to 0.8924 while
+training AUC saturates at 1.0000; a 9.3$\times$ difference in fold-to-fold standard
+deviation separates two models with similar means; fitting a feature selector on all
+labels inflates AUC from 0.4964 to 0.8441 on pure-noise data; row-level splitting
+that leaks patients across folds inflates AUC from 0.4729 to 0.9867; selecting the
+best of 200 candidates raises the reused holdout to 0.6750 while a never-touched
+audit set stays at 0.5001; and a centre-proxy feature collapses from 0.9997 to
+0.0005 after a simulated site shift. We also report a negative result: leaking the
+scaler affects this dataset by less than 0.001 AUC. We distil these measurements
+into a seven-item diagnostic checklist that maps each symptom to a measurable
+quantity and a decision threshold.
+\end{abstract}
+
+\vspace{-0.4em}
+\noindent\textbf{关键词：}过拟合；欠拟合；信息泄露；选择偏差；分布变化；可复现性
+
+\section{引言}
+
+在生物医学数据分析的日常实践中，一个模型被判定为“工作良好”，通常依据的是一两个汇总数字：训练集准确率、某个留出集上的 AUC，或交叉验证的均值。然而这些数字本身并不携带“可信”这一属性——它们只说明模型在某一次具体流程下的表现，而该流程可能以至少五种不同的方式系统性地高估了真实泛化能力。
+
+这五种成因在文献中分散地被讨论：模型复杂度的双边失配（欠拟合与过拟合）属于经典的偏差—方差议题\cite{zhang2017,belkin2019,nakkiran2020}；信息泄露被系统化为数据挖掘中的一类可检测缺陷\cite{kaufman2011,kapoor2023}；自适应地用同一份数据反复挑选模型所造成的乐观偏差，在统计学习理论中早有量化\cite{dwork2015,blum2015}；按行而非按实体划分数据所导致的伪独立，在生态学与神经影像等领域被反复警示\cite{roberts2017,varoquaux2018}；而特征与标签之间的关系在部署环境中发生反转，则属于分布变化问题\cite{bendavid2010,geirhos2020}。这些工作各自深刻，但对一位需要在一小时内判断“这个 0.98 是不是假的”的分析者而言，它们缺少一个共同的、可直接对照的量化标尺。
+
+本文的出发点很朴素：\emph{把上述五种成因放进同一套数据、同一个划分、同一个评价指标下，逐一测出它们各自的“数字指纹”}。为此我们设计并完整实现了一组共九项对照实验（记作 E1–E7，其中 E1、E2 各含两个子实验），在威斯康星乳腺癌诊断数据集（WDBC）\cite{street1993,wolberg1995}与两个合成数据集上运行，全部代码、数据与结果随文公开。
+
+本文的贡献有三点：
+\begin{itemize}
+\item \textbf{一套可复现的判别证据库。}九项实验各自给出“错误流程 vs 正确流程”的配对测量，差值即为该缺陷在本数据上的可观测代价，可直接用作教学与自检的参照值。
+\item \textbf{若干具有区分力的量化签名。}例如折间标准差之比（9.3$\times$）可以在均值几乎相同的情况下区分稳定与不稳定的模型；纯噪声数据上 0.8441 与 0.4964 的落差，把“特征筛选泄露”从定性描述变成了可测数值。
+\item \textbf{一条诚实的负面结果。}在 WDBC 上，标准化器在全体数据上拟合（一种常被引用的泄露形式）仅带来小于 0.001 的 AUC 变化。这说明并非所有理论上的泄露都在每个数据集上等价致命，判别时必须按量级而非按名义分类。
+\end{itemize}
+
+第\ref{sec:related}节梳理相关工作，第\ref{sec:setup}节给出实验设置，第\ref{sec:results}节报告具体结果，第\ref{sec:discuss}节提炼判别清单并讨论局限，第\ref{sec:concl}节总结。
+
+\section{相关工作}
+\label{sec:related}
+
+\subsection{过参数化时代的泛化理论}
+
+Zhang 等人\cite{zhang2017}的经典实验表明，深度网络可以完美拟合随机标签乃至纯噪声输入，显式正则化并不能阻止这一现象，因此“容量控制”不足以解释泛化。Belkin 等人\cite{belkin2019}与 Nakkiran 等人\cite{nakkiran2020}分别从理论与实验角度刻画了双下降现象：随模型容量增大，测试误差先降后升、越过插值阈值后再次下降。Bartlett 等人\cite{bartlett2020}给出了线性回归中“良性过拟合”的精确条件——当最小范数插值解的方差被有效控制时，训练误差为零并不必然损害测试误差。Power 等人\cite{power2022}报告的 grokking 现象进一步说明，同一模型在训练集上早已完美拟合之后，测试性能仍可能在数千步后突然跃升。
+
+近两年的工作把这一图景推得更细。Nikolaou\cite{nikolaou2026}提出以信息论量刻画插值器：所有插值器都存储了约 $n\cdot H(Y\mid X)$ 比特的标签噪声，真正决定泛化的是模型所“表达”的子空间维度，良性过拟合对应于该表达的消失；作者据此构造了无需标签的模型选择准则。Jeong 等人\cite{jeong2026}把 grokking 解释为一次子空间搜索，并证明在群任务上可以在训练之前算出正确子空间，若直接把该子空间赋予网络，延迟现象即消失。Urfin 等人\cite{urfin2026}则在扩散模型中区分了双下降与“恶性过拟合”，指出当样本量与维度同阶时，模型拟合的是经验 score 而非真实 score。这些结果共同支持一个对实践者重要的判断：\emph{训练集上的完美表现既不充分也不必要地指向过拟合，必须结合验证行为与数据结构共同判读}。
+
+\subsection{信息泄露与自适应选择}
+
+Kaufman 等人\cite{kaufman2011,kaufman2012}把泄露形式化为“在训练阶段使用了预测时不可获得的信息”，并给出检测与规避流程；Kapoor 与 Narayanan\cite{kapoor2023}系统梳理了机器学习支撑的科学研究中八类常见泄露，指出其已构成可复现性危机的主要来源之一。在特征筛选这一具体环节，Ambroise 与 McLachlan\cite{ambroise2002}在微阵列基因表达数据上证明，先在全样本上筛选特征再做交叉验证会产生严重乐观偏差；Cawley 与 Talbot\cite{cawley2010}进一步指出，模型选择本身的过拟合会使性能估计产生偏置，并推荐嵌套交叉验证；Varma 与 Simon\cite{varma2006}给出了同一结论的估计量层面的分析。
+
+自适应地重复使用同一份留出数据，其代价有明确的理论界。Dwork 等人\cite{dwork2015}提出的“可复用留出集”机制表明，随着查询次数增加，留出集上的经验风险会以可量化的速度偏离真实风险；Blum 与 Hardt\cite{blum2015}的“阶梯”机制则从竞赛排行榜的角度给出类似的结论。二者的共同寓意是：\emph{一份数据被用于挑选多少次，就失去多少作为独立证据的资格}。
+
+\subsection{数据划分与分布变化}
+
+当样本之间存在实体级依赖（同一患者的多条记录、同一受试者的多个时间点）时，按行随机划分会使近重复样本跨越训练与验证边界。Roberts 等人\cite{roberts2017}针对具有时间、空间、层级或系统发育结构的数据系统比较了划分策略；Varoquaux\cite{varoquaux2018}则指出小样本下交叉验证的误差棒本身极大，单次划分的结论极易被偶然性主导。分布变化方面，Ben-David 等人\cite{bendavid2010}给出了不同域之间泛化误差上界的理论框架，Geirhos 等人\cite{geirhos2020}把模型依赖非因果捷径特征的现象命名为 shortcut learning，并说明其在分布变化下会以关系反转的形式暴露。
+
+\subsection{本文定位}
+
+上述文献或聚焦理论机制，或聚焦单一缺陷的检测方法。本文不提出新的学习算法，也不主张新的理论界；我们的目标是把五类成因放进同一实验台，给出可直接引用的配对数字，并据此形成一张面向实践者的判别清单。就我们所知，这种“同一数据、同一指标、五类成因并列测量”的组织方式，在中文教学与研究语境中仍属稀缺。
+
+\section{实验设置}
+\label{sec:setup}
+
+\subsection{数据集}
+
+\textbf{WDBC}包含 569 例乳腺细针穿刺样本，每例由 30 个细胞核形态特征描述（半径、纹理、周长、面积等的均值、标准差与最差值），标签为恶性 212 例、良性 357 例\cite{street1993,wolberg1995}。我们采用固定分层划分，训练集 398 例、验证集 171 例，随机种子 1111。需要强调：该 171 例在本研究中承担的是\emph{验证集}角色——它被用于挑选模型；因此它并不构成独立测试集。
+
+\textbf{Null-omics} 为合成的 $180\times1000$ 矩阵，标签与全部特征相互独立，用于测量“在完全无信号时，错误流程能把 AUC 抬高多少”。
+
+\textbf{Repeated-patients} 为合成的 400 行数据，来自 100 位患者、每人 4 条近重复记录，用于测量按行划分造成的实体级泄露。
+
+\subsection{模型与度量}
+
+我们仅使用两个刻意简单的模型：$L_2$ 正则化逻辑回归与 CART 决策树。这一选择是有意的——若用强模型，过拟合与泄露的效应会被模型自身的正则化所掩盖，不利于分离成因。全部实验以 ROC 曲线下面积（AUC）为唯一指标；AUC 的优点是阈值无关，且其无信息基线明确为 0.5，便于识别“比随机还差”的关系反转。
+
+除 AUC 之外，我们记录三个辅助量：（i）训练—验证差距 $\Delta=\mathrm{AUC}_{\text{train}}-\mathrm{AUC}_{\text{val}}$；（ii）重复交叉验证中折间分数的标准差 $\sigma_{\text{fold}}$；（iii）删除单个训练样本后验证集预测概率的平均绝对变化。第\ref{sec:discuss}节将说明，这三个量分别对应三类不同缺陷的判别。
+
+\subsection{九项实验总览}
+
+表\ref{tab:overview}汇总了实验设计。每项实验均包含一个“错误”（或欠妥）流程与一个“正确”流程，二者共享同一数据、同一划分、同一模型族，从而使其差值可归因于流程本身。
+
+\begin{table}[t]
+\centering
+\caption{九项实验总览。两列流程的差值构成本文的核心证据。}
+\label{tab:overview}
+\tabfont
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}p{1.15cm}p{2.85cm}p{3.5cm}@{}}
+\toprule
+编号 & 操纵的变量 & 对照的两个流程\\
+\midrule
+E1-A & 决策树深度 & 1/2/3/5/10/不限\\
+E1-B & 样本量与噪声特征 & $n=40$ 至 398；噪声特征 0 vs 300\\
+E2-CV & 模型族 & 逻辑回归 vs 决策树（25 折）\\
+E2-DEL & 单个训练样本 & 逐个删除（共 398 次）\\
+E3 & 标准化拟合范围 & 全体 569 例 vs 仅训练 398 例\\
+E4 & 特征筛选时机 & 全数据筛选 vs 折内 Pipeline\\
+E5 & 划分单位 & 按行 vs 按患者分组\\
+E6 & 候选模型数 & 1/5/20/100/200 个随机候选\\
+E7 & 特征集合 & 含中心代理 vs 仅疾病指标\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{可复现性}
+
+全部实验由单一脚本 \texttt{run\_experiments.py} 生成，运行环境为 Python 3.10.11、NumPy 1.26.2、pandas 2.1.4、scikit-learn 1.7.2，随机种子统一为 1111；原始结果（九个 CSV、汇总 JSON 与运行日志）与绘图脚本一并存放于公开仓库，图\ref{fig:complexity}–\ref{fig:domain} 均可由仓库内脚本一键重绘。
+
+\section{实验结果与分析}
+\label{sec:results}
+
+\subsection{复杂度：一条可读出的双边失配曲线}
+
+表\ref{tab:depth}与图\ref{fig:complexity}给出 E1-A 的结果。深度 1 的决策树只能做一次阈值切分，训练与验证 AUC 分别为 0.9062 与 0.8673，两者都低——这是欠拟合的典型形态。深度增至 2 时验证 AUC 达到全程最高的 0.9267，训练 AUC 为 0.9667，差距仅 0.0400。此后继续加深，训练 AUC 单调上升并于深度 10 达到饱和的 1.0000，而验证 AUC 持续下降至 0.8924，差距扩大到 0.1076。
+
+值得注意的是，深度 10 与“不限深度”给出完全相同的两项数字（1.0000 与 0.8924），说明在该训练集规模下，树在深度 10 处已经充分长成，继续放开深度不再改变其结构。这一细节提示：\emph{超参数的“最优值”可能是一个平台而非一个点}，报告时应给出平台范围而非单一取值。
+
+\begin{table}[t]
+\centering
+\caption{E1-A：决策树深度对训练与验证 AUC 的影响（WDBC，398/171）。}
+\label{tab:depth}
+\tabfont
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+深度 & 训练 AUC & 验证 AUC & 差距 $\Delta$ & 判读\\
+\midrule
+1  & 0.9062 & 0.8673 & 0.0389 & 欠拟合\\
+2  & 0.9667 & \best{0.9267} & 0.0400 & 合适\\
+3  & 0.9853 & 0.9263 & 0.0590 & 临界\\
+5  & 0.9992 & 0.9108 & 0.0884 & 过拟合\\
+10 & 1.0000 & 0.8924 & 0.1076 & 过拟合\\
+不限 & 1.0000 & 0.8924 & 0.1076 & 过拟合\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.98\columnwidth]{fig/fig1_q1_complexity.png}
+\caption{E1-A 的复杂度曲线。训练 AUC 单调升至 1.0000，验证 AUC 在深度 2 处取最大值 0.9267 后回落，二者在深度 3 之后开始系统性分叉。}
+\label{fig:complexity}
+\end{figure}
+
+一个容易被误用的判据是“训练 AUC 达到 1.0 即为过拟合”。表\ref{tab:depth}本身即可反驳：深度 5 的训练 AUC 已达 0.9992，验证仍维持 0.9108，尚高于深度 10 的 0.8924。真正携带信息的是\emph{差距的变化方向}而非训练分数的绝对值。
+
+\subsection{样本量与无关特征：两个放大因子}
+
+E1-B 在四个训练规模上各重复 10 次，每次向原始 30 维特征后追加 300 个纯随机特征。表\ref{tab:noise}显示，无噪声时的验证 AUC 随样本量从 0.9834 缓升至 0.9879；加入 300 个噪声特征后，四组分别下降 0.0309、0.0226、0.0159 与 0.0125。下降幅度随样本量增加而单调收缩，在 $n=40$ 时约为 $n=398$ 时的 2.5 倍。
+
+更细致的一点是方差：$n=40$ 时，无噪声组的验证 AUC 标准差为 0.0070，加噪声后升至 0.0153（翻倍以上）；而 $n=398$ 时两组标准差分别为 0.0000 与 0.0073。这说明无关特征不仅降低期望性能，还\emph{同时放大结果的不可重复性}——在小样本场景下，“这次跑出 0.95”本身就不稳定。
+
+\begin{table}[t]
+\centering
+\caption{E1-B：样本量与 300 个无关特征的交互（各 10 次重复的均值）。}
+\label{tab:noise}
+\tabfont
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+$n$ & 无噪声 & 加 300 噪声 & 下降 & 噪声组 $\sigma$\\
+\midrule
+40  & 0.9834 & 0.9525 & \best{0.0309} & 0.0153\\
+100 & 0.9855 & 0.9629 & 0.0226 & 0.0087\\
+200 & 0.9864 & 0.9705 & 0.0159 & 0.0064\\
+398 & 0.9879 & 0.9754 & 0.0125 & 0.0073\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.98\columnwidth]{fig/fig2_q2_learning.png}
+\caption{E1-B 的学习曲线：无噪声与追加 300 个随机特征两种情形。两条曲线随样本量收敛，但差距在 $n=40$ 处最宽。}
+\label{fig:learning}
+\end{figure}
+
+\subsection{稳定性：均值相同，可信度不同}
+
+E2-CV 对两个模型各做 25 折重复评估。逻辑回归的 25 个折分数为 $0.9975\pm0.0027$（区间 $[0.9903,1.0000]$），决策树为 $0.9415\pm0.0251$（区间 $[0.8838,0.9833]$）。两者的标准差之比为 9.3。
+
+这组数字的教学价值在于它展示了“报告均值”的信息损失：若只报均值，0.9975 与 0.9415 的差别约 0.056；但若同时报标准差，读者会立刻意识到决策树的单次评估可能落在 0.88 附近，而逻辑回归几乎不会低于 0.99。对于小样本医学数据，后者才是决定“能否据此次评估做结论”的关键。
+
+必须强调一个常见误读：折间标准差是\emph{稳定性的描述性统计量}，它刻画的是“换一折结果会差多少”，而不是总体性能的置信区间。用 $\pm\sigma_{\text{fold}}$ 冒充 95\% 置信区间会低估不确定性，因为折与折之间并不独立（训练集高度重叠）\cite{varoquaux2018}。
+
+\begin{table}[t]
+\centering
+\caption{E2-CV：25 折重复评估的分布（WDBC）。}
+\label{tab:cv}
+\tabfont
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+模型 & 均值 & 标准差 & 最小 & 最大 & 相对波动\\
+\midrule
+逻辑回归 & 0.9975 & 0.0027 & 0.9903 & 1.0000 & $1\times$\\
+决策树   & 0.9415 & \best{0.0251} & 0.8838 & 0.9833 & \best{9.3}$\times$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.86\columnwidth]{fig/fig3_q3_cv_stability.png}
+\caption{E2-CV 的折间分布。决策树的箱体明显更宽、下须更长，表明其对训练子集的构成更敏感。}
+\label{fig:cv}
+\end{figure}
+
+\subsection{个案影响：删除一个样本能改变多少}
+
+E2-DEL 以充分生长的决策树为对象（基线验证 AUC 0.8924），逐一删除 398 个训练样本中的每一个并重新训练，记录 171 例验证样本预测概率的平均绝对变化。全部 398 次的平均变化量为 0.0117，最大值为 0.1170。
+
+排序最高的样本（训练索引 69）被删除后，验证 AUC 从 0.8924 升至 0.9173，提升 0.0250；第 2 至第 5 名的影响量均为 0.1111，删除后 AUC 升至 0.9095 或 0.9251。这一量级意味着：\emph{单条记录的增删可以移动 AUC 的第二位小数}，在 $n$ 为数百的量级上，“我们的模型达到 0.91”这类陈述必须附带数据版本。
+
+但这里必须切断一个危险的推论链条。高影响样本\emph{不等于}错误样本，更不等于可以删除的样本。删除它使验证分数变高，只说明当前模型对该样本敏感——可能因为它是罕见的真实表型，也可能因为它的标签本身有误；前者删除会损害模型的真实价值。要区分二者，需要回查原始记录、病理报告或测量流程，而不是看 AUC 的变化方向。
+
+\subsection{信息泄露：三种形式，三种量级}
+
+表\ref{tab:leak}并列了三种泄露形式在本数据上的代价，其量级差异之大本身就是一个结论。
+
+\textbf{E4（特征筛选泄露）}使用完全无信号的 Null-omics 数据。在全体 180 例上用 $F$ 检验选出前 20 个特征，再做 5 折交叉验证，20 轮重复的平均 AUC 为 $0.8441\pm0.0726$，最高一轮达 0.9815。将筛选、标准化与分类器封装进 Pipeline，使每一步只在训练折内拟合，平均 AUC 降至 $0.4964\pm0.1025$——回到无信息基线。这是本文最锐利的一组数字：\emph{在标签完全随机的情况下，一个流程错误就足以伪造出 0.84 的 AUC}。
+
+\textbf{E5（实体级泄露）}使用 Repeated-patients。按行随机划分时，平均有 74.9 位患者（范围 68 至 81）同时出现在训练与验证两侧，验证 AUC 达 $0.9867\pm0.0172$；改为按患者分组划分、确保重叠为 0 后，AUC 降至 $0.4729\pm0.1134$。后者低于 0.5 并非程序错误，而是该数据中不存在可跨患者推广的信号——近重复记录携带的“身份指纹”才是前者高分的来源。需要特别指出：\emph{从特征表中删除 patient\_id 并不能修复这一问题}，因为身份信息已隐含编码在特征取值中；修复必须在划分层面完成。
+
+\textbf{E3（标准化泄露）}是一次有意的负面对照。在全体 569 例上拟合 StandardScaler 后再划分，AUC 为 0.9867；仅在训练 398 例上拟合，AUC 为 0.9876。前者反而低 0.0009。原因在于标准化是对每个特征做单调仿射变换，逻辑回归对其近似不变，而两组的特征均值差异极小（14.1273 与 14.0843）。这一结果的实践含义是明确的：\emph{“存在泄露”与“泄露造成实质虚高”是两个命题}，判别时应报告量级，而非依据缺陷名称下结论。
+
+\begin{table}[t]
+\centering
+\caption{三种泄露形式的代价对比（E4 用无信号数据，E5 用重复患者数据，E3 用 WDBC）。错误列为不应采用的流程。}
+\label{tab:leak}
+\tabfont
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}p{2.2cm}ccp{1.05cm}@{}}
+\toprule
+实验 & 错误 & 正确 & 差值\\
+\midrule
+E4 特征筛选 & 0.8441 & 0.4964 & \best{$+0.3477$}\\
+E5 患者划分 & 0.9867 & 0.4729 & \best{$+0.5138$}\\
+E3 标准化 & 0.9867 & 0.9876 & $-0.0009$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{选择偏差：反复挑选如何消耗留出集}
+
+E6 构造了 1、5、20、100、200 个随机候选模型（在无信号数据上训练，故其真实性能均为随机水平），在留出集上选出最高分者，然后把这个选择过程在新数据上复核，共重复 100 轮。结果见表\ref{tab:sel}与图\ref{fig:sel}。
+
+候选数为 1 时，留出集 AUC 为 0.4926，新数据为 0.4998，偏差 $-0.0073$（无偏差）。随候选数增加，留出集分数单调上升：5 个候选时 0.5798，20 个时 0.6237，100 个时 0.6633，200 个时 0.6750；而新数据上的 AUC 始终稳定在 0.4996 至 0.5032 之间。虚高幅度由 0.0766 增至 0.1749。
+
+同时，留出集自身的折间标准差从 0.0645 下降到 0.0225。这一细节颇具迷惑性：\emph{反复挑选会让结果看起来越来越“稳定”}，因为它本质上是在对同一份噪声做最大化，最大值估计的方差反而更小。因此“多次重复、结果很稳定”不能作为流程正确的证据。
+
+\begin{table}[t]
+\centering
+\caption{E6：候选数与虚高幅度（100 轮重复的均值）。}
+\label{tab:sel}
+\tabfont
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+候选数 & 复用的留出集 & 未触碰的新数据 & 虚高 & 留出集 $\sigma$\\
+\midrule
+1   & 0.4926 & 0.4998 & $-0.0073$ & 0.0645\\
+5   & 0.5798 & 0.5032 & 0.0766 & 0.0408\\
+20  & 0.6237 & 0.4996 & 0.1241 & 0.0333\\
+100 & 0.6633 & 0.5002 & 0.1631 & 0.0261\\
+200 & 0.6750 & 0.5001 & \best{0.1749} & 0.0225\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.98\columnwidth]{fig/fig4_q6_selection.png}
+\caption{E6：留出集分数随候选数上升，新数据分数保持不变。两条曲线的分离度即为选择偏差的累积量。}
+\label{fig:sel}
+\end{figure}
+
+由表\ref{tab:sel}可直接读出操作建议：一旦同一份留出集被用于比较超过约 5 个候选，其分数的解释力就开始明显下降；超过 20 个候选后，留出集已不足以支撑“该模型优于随机”的论断，此时应改用嵌套交叉验证\cite{cawley2010}或可复用留出集机制\cite{dwork2015}。
+
+\subsection{分布变化：当关系发生反转}
+
+E7 在 WDBC 特征之外加入一个“中心代理”变量（模拟不同医院因试剂批次、设备校准造成的系统性偏移），并构造一个模拟新中心：在该中心，代理变量与恶性标签的关系被人为反转。
+
+结果如表\ref{tab:domain}。含代理变量的模型在原中心内部 AUC 为 0.9997，在新中心降至 0.0005——远低于 0.5。AUC 显著低于 0.5 是一个极强信号：模型的判别方向被系统性颠倒，说明它学到的是代理变量与标签的偶然关联，而非疾病生物学。仅保留疾病相关指标的模型则在内部为 0.7498、新中心为 0.6633，虽然绝对水平较低，掉分温和且方向一致。
+
+这一对照回答了实践中最易混淆的一个问题：\emph{外部数据上掉分，首选假设不应该是过拟合}。过拟合的典型形态是训练与验证之间的差距，而跨中心掉分（尤其是低于 0.5 的反转）指向的是特征与标签关系的改变，其对治手段是重新审视特征的可迁移性，而非增加正则化。
+
+\begin{table}[t]
+\centering
+\caption{E7：两套特征在原中心与模拟新中心上的 AUC。}
+\label{tab:domain}
+\tabfont
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+特征集合 & 原中心 & 新中心 & 变化\\
+\midrule
+含中心代理 & 0.9997 & \best{0.0005} & $-0.9992$\\
+仅疾病指标 & 0.7498 & 0.6633 & $-0.0865$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.9\columnwidth]{fig/fig5_q7_domain_shift.png}
+\caption{E7：含中心代理的模型在新中心发生关系反转（AUC 低于 0.5），仅用疾病指标的模型掉分温和。}
+\label{fig:domain}
+\end{figure}
+
+\section{讨论}
+\label{sec:discuss}
+
+\subsection{五类成因的判别清单}
+
+把上述测量整理为一张可操作的清单（表\ref{tab:checklist}）。其设计原则是：每个症状都对应一个\emph{可计算}的量，并给出本文实测的参照阈值。
+
+\begin{table*}[t]
+\centering
+\caption{五类伪高分成因的判别清单。参照列为本文实验的实测值，用于判断效应是否值得追查。}
+\label{tab:checklist}
+\tabfont
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}p{1.5cm}p{3.4cm}p{3.0cm}p{4.2cm}p{3.9cm}@{}}
+\toprule
+成因 & 典型症状 & 需要计算的量 & 本文实测参照 & 对治手段\\
+\midrule
+欠拟合 & 训练与验证都低，差距小 & 训练与验证 AUC 同时偏低 & 0.9062 与 0.8673（深度 1） & 增加容量或特征，而非加正则\\
+过拟合 & 训练饱和，验证随容量下降 & $\Delta$ 随容量单调增大 & $\Delta$ 由 0.0400 增至 0.1076 & 降低容量、早停、增加样本\\
+信息泄露 & 分数高得异常且对划分敏感 & 错误流程与正确流程的 AUC 差 & $+0.3477$（筛选）、$+0.5138$（患者） & 可拟合步骤移入折内；按实体划分\\
+选择偏差 & 复用留出集分数随尝试次数上升 & 候选数与分数的关系；留出集与新数据的差 & 200 候选时虚高 0.1749 & 嵌套交叉验证；留出集只评一次\\
+分布变化 & 外部掉分，甚至 AUC 低于 0.5 & 各中心分别计算 AUC 与特征分布 & 0.9997 降至 0.0005 & 剔除捷径特征；做域适应或重新设计\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{三对必须分清的概念}
+
+实验过程中反复出现三类混淆，值得单独列出。
+
+\textbf{折间标准差不是置信区间。}前者描述“换一折结果会变多少”，后者刻画“总体性能落在何处”。由于各折训练集高度重叠，折间并不独立，直接用 $\pm\sigma_{\text{fold}}$ 构造区间会低估不确定性\cite{varoquaux2018}。
+
+\textbf{高影响样本不是错误样本。}平均变化量 0.117 只说明模型依赖这条记录，不说明它的标签错了。删除高影响样本以提升分数，是本文所反对的做法中最常见的一种。
+
+\textbf{外部掉分不是过拟合。}表\ref{tab:domain}中 AUC 从 0.9997 降到 0.0005 的落差，无法用容量过大解释；它是关系反转。若误判为过拟合而加重正则化，只会同时降低内外表现。
+
+\subsection{局限}
+
+第一，本文的证据建立在单一真实数据集（WDBC，样本量 569、二分类、30 维特征）之上，结论的数值不能直接外推到高维、多分类或高不平衡场景；E4 与 E6 使用的合成数据虽能干净地隔离变量，但也因此高估了真实数据中泄露的典型幅度。第二，全部指标为 AUC，未覆盖校准误差、决策曲线等临床更关心的量，而 AUC 对类别不平衡不敏感这一特性在某些场景下会掩盖问题。第三，E7 的“新中心”由模拟构造，其反转是人为设定的极端情形，真实分布变化通常更温和、也更难被察觉。第四，本文未评估嵌套交叉验证在小样本下的计算代价与方差表现，这一权衡留待后续工作。
+
+\section{结论}
+\label{sec:concl}
+
+本文在同一数据、同一划分、同一指标下，并列测量了五类导致分数虚高的成因，得到一组可直接引用的配对数字：决策树在深度 2 处取得最优验证 AUC 0.9267，深度 10 时训练饱和而验证降至 0.8924；两个模型的标准差之比达 9.3，说明均值相同并不等于可信度相同；在完全无信号的数据上，全数据特征筛选可伪造出 0.8441 的 AUC，而正确的折内流程只给出 0.4964；按行划分使患者跨越集合，把 0.4729 抬高到 0.9867；从 200 个候选中挑选最高分，使留出集升至 0.6750，而未触碰的新数据始终停在 0.5001；含中心代理的模型在模拟换中心后由 0.9997 崩至 0.0005。我们同时报告了一个负面结果：在该数据集上，标准化泄露的代价小于 0.001。
+
+这些测量的共同寓意可以压缩为一句话：\emph{一个报告的分数要成为证据，必须同时说明它是被多少份数据、经过多少次挑选、在什么划分单位下得到的}。训练集上的完美表现既不能证明模型学到了规律，也不能证明它没有；能做出判断的，是验证行为、数据结构与流程审计三者的联合读数。
+
+\subsection*{可复现性声明}
+全部代码、数据、结果与绘图脚本见 {\small\mbox{\url{https://github.com/kps333/Big-data-experiment-2026}}}（目录 \texttt{11.\ Over-fitting}）。运行 \texttt{scripts/run\_experiments.py} 可在数分钟内重建本文全部表格与图形所依据的 CSV。
+
+\appendix
+\section{实验清单与复现步骤}
+
+为便于复核，此处列出每项实验的入口与产出，全部位于仓库 \texttt{11. Over-fitting} 目录之下。
+
+\textbf{数据。}数据目录 \texttt{data/} 内含 \texttt{wdbc.csv}（569 行 30 特征加标签）、\texttt{null-omics.csv}（$180\times1000$ 无信号矩阵）、\texttt{repeated-patients.csv}（400 行、100 位患者）与 \texttt{manifest.json}（各文件的校验和与来源说明）。
+
+\textbf{脚本。}分析脚本目录下的 \texttt{run\_experiments.py} 一次运行即产出全部九个结果文件：E1 的复杂度曲线与样本量曲线、E2 的重复交叉验证与个案删除、E3 的标准化对照、E4 的筛选时机对照、E5 的划分单位对照、E6 的候选数曲线、E7 的域迁移对照；同时写出 \texttt{summary.json} 与 \texttt{run.log}。绘图由 \texttt{make\_figures.py} 完成，直接读取上述 CSV 生成正文五张图。
+
+\textbf{环境。}Python 3.10.11、NumPy 1.26.2、pandas 2.1.4、scikit-learn 1.7.2、matplotlib 3.10.9，依赖清单见 \texttt{requirements.txt}。全部随机过程固定种子 1111，因此同一环境下的重跑结果应逐位一致；若出现差异，首先检查 scikit-learn 版本，其次检查线性代数后端的线程数设置。
+
+\section{关键术语对照}
+
+表\ref{tab:terms}给出本文涉及的核心术语与各自的实测锚点，便于与其他教材的术语体系对接。良性与恶性过拟合、双下降、grokking 三项属于理论背景，本文未单独测量，仅在相关工作一节讨论。
+
+\begin{table}[h]
+\centering
+\caption{关键术语与本文的实测锚点。数值列中斜杠前后分别为训练与验证 AUC。}
+\label{tab:terms}
+\tabfont
+\hyphenpenalty=10000
+\exhyphenpenalty=10000
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}p{2.1cm}p{1.8cm}p{3.45cm}@{}}
+\toprule
+英文 & 中文 & 本文锚点\\
+\midrule
+generalization & 泛化 & 留出集上的表现\\
+underfitting & 欠拟合 & 深度 1：0.9062 / 0.8673\\
+overfitting & 过拟合 & 深度 10：1.0000 / 0.8924\\
+gap & 泛化差距 & 由 0.0400 增至 0.1076\\
+leakage & 信息泄露 & 无信号数据上 0.4964 对 0.8441\\
+selection bias & 选择偏差 & 200 候选时 0.6750 对 0.5001\\
+distribution shift & 分布变化 & 0.9997 降至 0.0005\\
+shortcut & 捷径特征 & 代理变量造成关系反转\\
+benign overfitting & 良性过拟合 & 理论条件，见第 2 节\\
+double descent & 双下降 & 理论背景，见第 2 节\\
+grokking & 顿悟 & 理论背景，见第 2 节\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{thebibliography}{99}
+\tabfont
+
+\bibitem{zhang2017} C.~Zhang, S.~Bengio, M.~Hardt, B.~Recht, and O.~Vinyals. Understanding deep learning requires rethinking generalization. In \emph{ICLR}, 2017. arXiv:1611.03530.
+
+\bibitem{belkin2019} M.~Belkin, D.~Hsu, S.~Ma, and S.~Mandal. Reconciling modern machine-learning practice and the classical bias--variance trade-off. \emph{PNAS}, 116(32):15849--15854, 2019.
+
+\bibitem{nakkiran2020} P.~Nakkiran, G.~Kaplun, Y.~Bansal, T.~Yang, B.~Barak, and I.~Sutskever. Deep double descent: Where bigger models and more data hurt. In \emph{ICLR}, 2020. arXiv:1912.02292.
+
+\bibitem{bartlett2020} P.~L.~Bartlett, P.~M.~Long, G.~Lugosi, and A.~Tsigler. Benign overfitting in linear regression. arXiv:1906.11300, 2019.
+
+\bibitem{power2022} A.~Power, Y.~Burda, H.~Edwards, I.~Babuschkin, and V.~Misra. Grokking: Generalization beyond overfitting on small algorithmic datasets. arXiv:2201.02177, 2022.
+
+\bibitem{nikolaou2026} N.~Nikolaou. What interpolators store and what they express: An information-theoretic framework for benign overfitting and label-free model selection. arXiv:2611.23630, 2026.
+
+\bibitem{jeong2026} S.~Jeong, J.~Kim, and H.~Hwang. Grokking as a subspace search: Computing the destination before training. arXiv:2611.30116, 2026.
+
+\bibitem{urfin2026} R.~Urfin, T.~Bonnaire, G.~Biroli, and M.~M\'ezard. Double descent and malign overfitting in diffusion models. arXiv:2609.26392, 2026.
+
+\bibitem{kaufman2011} S.~Kaufman, S.~Rosset, C.~Perlich, and O.~Stitelman. Leakage in data mining: Formulation, detection, and avoidance. In \emph{ACM SIGKDD}, pages 556--563, 2011.
+
+\bibitem{kaufman2012} S.~Kaufman, S.~Rosset, C.~Perlich, and O.~Stitelman. Leakage in data mining: Formulation, detection, and avoidance. \emph{ACM TKDD}, 6(4):1--21, 2012.
+
+\bibitem{kapoor2023} S.~Kapoor and A.~Narayanan. Leakage and the reproducibility crisis in machine-learning-based science. \emph{Patterns}, 4(9):100804, 2023.
+
+\bibitem{ambroise2002} C.~Ambroise and G.~J.~McLachlan. Selection bias in gene extraction on the basis of microarray gene-expression data. \emph{PNAS}, 99(10):6562--6566, 2002.
+
+\bibitem{cawley2010} G.~C.~Cawley and N.~L.~C.~Talbot. On over-fitting in model selection and subsequent selection bias in performance evaluation. \emph{JMLR}, 11:2079--2107, 2010.
+
+\bibitem{varma2006} S.~Varma and R.~Simon. Bias in error estimation when using cross-validation for model selection. \emph{BMC Bioinformatics}, 7:91, 2006.
+
+\bibitem{dwork2015} C.~Dwork, V.~Feldman, M.~Hardt, T.~Pitassi, O.~Reingold, and A.~Roth. The reusable holdout: Preserving validity in adaptive data analysis. \emph{Science}, 349(6248):636--638, 2015.
+
+\bibitem{blum2015} A.~Blum and M.~Hardt. The ladder: A reliable leaderboard for machine learning competitions. In \emph{ICML}, 2015.
+
+\bibitem{roberts2017} D.~R.~Roberts et al. Cross-validation strategies for data with temporal, spatial, hierarchical, or phylogenetic structure. \emph{Ecography}, 40(8):913--929, 2017.
+
+\bibitem{varoquaux2018} G.~Varoquaux. Cross-validation failure: Small sample sizes lead to large error bars. \emph{NeuroImage}, 180:68--77, 2018.
+
+\bibitem{bendavid2010} S.~Ben-David, J.~Blitzer, K.~Crammer, A.~Kulesza, F.~Pereira, and J.~W.~Vaughan. A theory of learning from different domains. \emph{Machine Learning}, 79(1--2):151--175, 2010.
+
+\bibitem{geirhos2020} R.~Geirhos, J.-H.~Jacobsen, C.~Michaelis, R.~Zemel, W.~Brendel, M.~Bethge, and F.~A.~Wichmann. Shortcut learning in deep neural networks. \emph{Nature Machine Intelligence}, 2(11):665--673, 2020.
+
+\bibitem{street1993} W.~N.~Street, W.~H.~Wolberg, and O.~L.~Mangasarian. Nuclear feature extraction for breast tumor diagnosis. In \emph{SPIE}, volume 1905, pages 861--870, 1993.
+
+\bibitem{wolberg1995} W.~H.~Wolberg, W.~N.~Street, D.~M.~Heisey, and O.~L.~Mangasarian. Computer-derived nuclear features distinguish malignant from benign breast cytology. \emph{Human Pathology}, 26(7):792--796, 1995.
+
+\end{thebibliography}
+
+\end{document}

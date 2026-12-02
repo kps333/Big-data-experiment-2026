@@ -1,0 +1,17 @@
+# LaTeX 编译中间产物
+*.aux
+*.log
+*.out
+*.toc
+*.synctex.gz
+
+# 校验用渲染图与临时脚本
+final-*.png
+prev-*.png
+p7-*.png
+_run*.txt
+_t*.tex
+_t*.pdf
+_t*.aux
+_test.*
+_*prev*.png
