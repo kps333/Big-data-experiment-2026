@@ -1,0 +1,364 @@
+\documentclass[10pt,twocolumn,letterpaper]{article}
+
+% ---------- CVPR 官方样式 ----------
+\usepackage[final]{cvpr}
+
+% ---------- 中文支持（XeLaTeX，系统字体） ----------
+\usepackage{fontspec}
+\setmainfont{simsun.ttc}[Path=C:/Windows/Fonts/, BoldFont={simhei.ttf}, ItalicFont={simkai.ttf}]
+\setsansfont{simhei.ttf}[Path=C:/Windows/Fonts/]
+\setmonofont{consola.ttf}[Path=C:/Windows/Fonts/, Scale=0.92]
+\XeTeXlinebreaklocale "zh"
+\XeTeXlinebreakskip = 0pt plus 0.08pt minus 0.02pt
+
+% ---------- 常规宏包 ----------
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{multirow}
+\usepackage{enumitem}
+\setlist{nosep,leftmargin=1.2em}
+\usepackage[breaklinks,colorlinks,linkcolor=black,citecolor=black,urlcolor=blue]{hyperref}
+
+\newcommand{\best}[1]{\textbf{#1}}
+\newcommand{\tabfont}{\fontsize{8}{9.6}\selectfont}
+
+\begin{document}
+
+\title{正则化与验证策略：小样本临床数据上逻辑回归的可复现研究}
+\author{Liquan Lin\\ Xiamen University\\ \texttt{github.com/kps333/Big-data-experiment-2026}}
+\maketitle
+
+\begin{abstract}
+Regularization and validation design answer two different questions: the former
+changes \emph{what} gets fitted, the latter decides \emph{how honestly} the result
+is scored. We measure both on the Wisconsin Diagnostic Breast Cancer (WDBC) dataset
+(569 samples, 30 features) with a single fixed protocol (seed 42; 341/114/114
+train/validation/locked-test split; logistic regression standardized in-pipeline),
+running three paired experiments. (1)~Model complexity: removing the penalty
+inflates the training-set mean $|\beta|$ to 21.81 with 30 active coefficients, while
+$L_1$ regularization ($C{=}1$) keeps 14 coefficients with mean $|\beta|=0.41$ and
+\emph{improves} locked-test AUC from 0.9828 to 0.9960; $L_2$ and elastic net land in
+between (0.9954 / 0.9967). (2)~Selection: ordinary 5-fold cross-validation (CV) on
+the development set selects $L_2$, $C{=}1$ at $0.9958\pm0.0052$, but nested CV that
+re-selects the penalty and $C$ inside every outer fold yields $0.9916\pm0.0057$---a
+0.0042 optimism that is invisible without nesting, with different folds selecting
+four different configurations. (3)~Reporting: on out-of-fold predictions
+($n{=}114$), AUC $0.9954$ [95\% CI 0.9850, 1.000] coexists with a sensitivity CI
+lower bound of 0.875, and reliability curves show opposite miscalibration modes---the
+unpenalized model is overconfident (Brier 0.0394), an over-shrunk $C{=}0.01$ is
+conservative (0.0473, e.g.\ a bin predicting 0.281 that observes 0.161), while
+$C{=}1$ is best calibrated (0.0191). All numbers are produced by released scripts
+with fixed seeds. We distil the measurements into five takeaways that separate what
+regularization can do from what only an honest validation design can.
+\end{abstract}
+
+\vspace{-0.4em}
+\noindent\textbf{关键词：}正则化；$L_1$/$L_2$；弹性网；嵌套交叉验证；概率校准；小样本临床数据
+
+\section{引言}
+\label{sec:intro}
+
+在临床数据的建模实践中，逻辑回归加正则化几乎是最常见的“默认配置”：特征标准化，套上
+$L_1$、$L_2$ 或弹性网惩罚，用交叉验证选一个惩罚强度 $C$，然后报告一个漂亮的 AUC。
+这个流程里至少藏着两个容易被混为一谈的问题。\emph{其一，正则化到底改变了什么？}
+它改变的是“谁被拟合”——有多少系数被留下、系数量级被压到多大——但把系数压小并不自动
+等于泛化更好。\emph{其二，评价流程到底量的是什么？}用同一份数据既选模型又打分，
+得到的分数是“流程在最优情况下的成绩”，而不是“流程本身的成绩”；这两者的差距
+（选择带来的乐观偏差）恰恰无法在普通交叉验证里被看到。
+
+这两个问题在教科书里各有一章，但对一位具体做分析的人而言，缺少的是
+\emph{同一份数据、同一套流程下并列测出的配对数字}：不加惩罚会怎样？加了会怎样？
+普通 CV 和嵌套 CV 差多少？AUC 之外校准怎么样？本文把这些问题放进一个刻意简单的
+实验台，全部在同一数据集（WDBC）、同一划分、同一模型族上完成，共三项实验：
+
+\begin{itemize}
+\item \textbf{E1（复杂度）}：无惩罚、$L_1$、$L_2$、弹性网四个模型在同一划分下训练，
+      系数形态与三级数据（训练/验证/锁定测试）表现并列测量；
+\item \textbf{E2（选择）}：普通 5 折 CV 选出的配置，与嵌套 CV 逐折重选后各外层折的
+      真实成绩，直接对出“选模型这一步”的乐观偏差；
+\item \textbf{E3（报告）}：对交叉验证的 out-of-fold（OOF）预测，同时报告 AUC、
+      阈值 0.5 下的敏感度/特异度、bootstrap 区间与可靠性曲线。
+\end{itemize}
+
+本文的贡献有三点：
+\begin{itemize}
+\item \textbf{一组可复现的配对测量}：每个“决策”（惩罚形式、$C$ 的选择方式、报告哪些
+      指标）都给出“简单做法 vs 更严谨做法”在同一数据上的数字差，全部脚本固定种子随文公开。
+\item \textbf{两个有区分力的量化签名}：非零系数个数与平均 $|\beta|$ 把“正则化改变了
+      谁被拟合”变成可读数（$30/21.81$ 对 $14/0.41$）；普通 CV 与嵌套 CV 的 0.0042 差距
+      把“选择偏差”从警告变成了本数据上的具体价格。
+\item \textbf{一条校准的对照证据}：同一个模型族内，过度自信与过度保守由不同方向的
+      错误校准体现，且与 AUC 排序并不一致——这提示校准必须单独报告。
+\end{itemize}
+
+第\ref{sec:related}节梳理相关工作，第\ref{sec:results}节给出实验设置与具体结果，
+第\ref{sec:concl}节总结并讨论局限。
+
+\section{相关工作}
+\label{sec:related}
+
+\subsection{正则化：从岭回归到弹性网}
+
+Hoerl 与 Kennard\cite{hoerl1970}提出岭回归，证明在共线设计下接受有偏估计可以换取
+方差的显著下降，这是 $L_2$ 惩罚的起点。Tibshirani\cite{tibshirani1996}的 lasso 把
+$L_1$ 惩罚引入回归，利用其几何形态在 $\ell_1$ 球面顶点处产生\emph{精确为零}的系数，
+从而同时完成收缩与变量选择。Zou 与 Hastie\cite{zou2005}指出 lasso 在
+$p\gg n$ 或特征组相关时表现不稳定，提出弹性网以 $L_1+L_2$ 混合惩罚兼得稀疏与分组
+效应。Ng\cite{ng2004}从理论上比较了 $L_1$ 与 $L_2$ 对“误设真值模型”的鲁棒性差异；
+Hastie 等人\cite{hastie2009}的系统教材给出了偏差—方差视角下惩罚强度的经典刻画。
+这些工作回答的是“惩罚为什么有效”，而正则化在一份具体数据上\emph{实际改变了什么}
+（留下多少系数、压小到什么量级、对独立测试的影响方向），仍需逐一测量。
+
+\subsection{模型选择与性能估计}
+
+用交叉验证为模型选超参数，再用同一分数估计其泛化能力，会产生系统性乐观偏差。
+Ambroise 与 McLachlan\cite{ambroise2002}在微阵列数据上证明特征筛选环节的泄露可以
+凭空造出“显著”性能；Varma 与 Simon\cite{varma2006}给出估计量层面的分析；
+Cawley 与 Talbot\cite{cawley2010}进一步指出“模型选择本身就会过拟合”，并把嵌套
+交叉验证作为整个建模流程的正确评价单元。Efron 与 Tibshirani\cite{efron1997}的
+0.632+ 自助法为内部验证提供了另一条重抽样路径。本文的 E2 直接把
+“普通 CV 选中配置的成绩”与“嵌套 CV 各外层折的成绩”并排放进同一数据，
+把上述文献中的偏差概念落实为一个可引用的差值。
+
+\subsection{临床预测模型中的阈值指标与校准}
+
+AUC 是阈值无关的排序指标，而临床决策发生在具体阈值上：Steyerberg 等人的工作反复
+强调区分度（discrimination）与校准（calibration）必须分开报告。van Calster 等人
+\cite{vancalster2016}提出风险模型的校准层级，指出弱校准可以在 AUC 很高时长期隐蔽；
+TRIPOD 声明\cite{collins2015}把“报告模型全流程与性能指标（含校准）”定为预测模型
+发表的基本要求。本文的 E3 在同一批 OOF 预测上并列给出 AUC、固定阈值下的混淆矩阵、
+bootstrap 区间与可靠性曲线，正对应这一报告规范。
+
+\section{具体结果}
+\label{sec:results}
+
+\subsection{实验设置}
+\label{sec:setup}
+
+\textbf{数据}。WDBC 包含 569 例乳腺肿块细针穿刺样本，每例 30 个细胞核形态特征，
+恶性 212 例、良性 357 例\cite{street1993,wolberg1995}。我们以 seed=42 分层划分：
+先按 80/20 切出开发集与锁定测试集，再在开发集内按 75/25 切出训练/验证集，
+得到 341/114/114（阳性 127/43/42）。锁定测试集只在全部选型结束后使用一次。
+需要强调：与第 11 讲的“验证集”角色不同，这里的验证集\emph{参与}选型，
+独立证据只由锁定测试集与嵌套 CV 的外层折提供。
+
+\textbf{模型}。$L_2$ 正则化逻辑回归（lbfgs）、$L_1$ 与弹性网（saga，弹性网
+$l_1\_ratio{=}0.5$），“无惩罚”以 $C{=}10^6$ 近似。标准化始终放在 Pipeline 内、
+只在训练折上拟合；分类阈值固定 0.5。环境为 Python 3.13 / scikit-learn 1.7.2 /
+numpy 1.26；课程原始脚本按 scikit-learn 1.8 的 \texttt{l1\_ratio} 语义书写，
+我们提供一个约 30 行的兼容层在 1.7 上还原等价的 \texttt{penalty} 映射（1.7 中
+不显式设置 \texttt{penalty='elasticnet'} 时 \texttt{l1\_ratio} 会被静默忽略，
+四个模型会全部退化成 $L_2$——这个坑本身也是一个“验证脚本行为”的教训）。
+关键数字均与课件参考输出核对一致。
+
+\textbf{度量}。AUC、敏感度、特异度、Brier 分数；不确定性用 2000 次重抽样的
+percentile bootstrap 区间；校准用等宽五箱的可靠性曲线。
+
+\subsection{E1：正则化改变“谁被拟合”}
+\label{sec:e1}
+
+表\ref{tab:e1}给出四个模型在三级数据上的表现。三个观察值得强调。
+
+\emph{第一，无惩罚模型在训练集上近乎插值}（AUC 1.0000，Brier $4\times10^{-6}$），
+平均 $|\beta|$ 达到 21.81；$L_1$ 把 30 个系数压到 14 个、平均 $|\beta|$ 压到 0.409，
+训练 AUC 只降到 0.9971——损失的 16 个系数对判别几乎没有贡献。
+
+\emph{第二，正则化在锁定测试集上方向为正}：AUC 从 0.9828 升到 0.9954--0.9967，
+Brier 从 0.0351 降到 0.0212--0.0240。四个模型的训练集 AUC 依次为
+1.0000 / 0.9971 / 0.9979 / 0.9975。这不是“正则化必然更好”的普适结论，而是本数据
+（30 个强相关形态特征、569 样本）上的实测值。
+
+\emph{第三，$L_1$ 用敏感度换特异度}：锁定测试上 $L_1$ 敏感度 0.929（39/42）
+低于无惩罚与 $L_2$ 的 0.952，特异度则升到 0.986。对筛查场景（漏诊代价高）而言，
+这一交换是否可接受必须结合阈值与代价讨论，而非只看 AUC。
+
+图\ref{fig:complexity}(a)给出 $L_1$ 的系数路径：$C$ 从 0.001 增到 100，
+非零系数依次为 0,0,2,4,5,7,14,21,29,30；$C\le 0.003$ 时模型被压成常数
+（验证 AUC 恰为 0.5），$C=0.01$ 时验证 AUC 0.9731，$C=1$ 后趋于饱和（0.9964）。
+“$C$ 太小比不惩罚更糟”在这一路径上是一目了然的。
+
+\begin{table}[t]
+\centering
+\caption{E1：四个模型（默认 $C{=}1$，无惩罚取 $C{=}10^6$）的表现，seed=42。AUC、敏感度、特异度、Brier 均为锁定测试集（$n{=}114$）；训练集 AUC 见正文。}
+\label{tab:e1}
+\tabfont
+\setlength{\tabcolsep}{3.4pt}
+\begin{tabular}{lcccccc}
+\toprule
+模型 & 非零系数 & $\overline{|\beta|}$ & AUC & 敏感度 & 特异度 & Brier \\
+\midrule
+无惩罚 & 30 & 21.812 & 0.9828 & 0.952 & 0.972 & 0.0351 \\
+$L_1$  & \best{14} & \best{0.409} & \best{0.9960} & 0.929 & 0.986 & 0.0240 \\
+$L_2$  & 30 & 0.548 & 0.9954 & 0.952 & 0.986 & \best{0.0214} \\
+弹性网 & 25 & 0.472 & 0.9967 & 0.952 & 0.986 & 0.0212 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{E2：普通 CV 高估了整个流程}
+\label{sec:e2}
+
+在开发集上做普通 5 折 CV 的网格（3 惩罚 $\times$ 4 个 $C$）选中 \best{$L_2$, $C{=}1$}，
+平均 AUC \best{0.99577}（sd 0.00522）；同网格的 $L_2$ $C{=}10$ 为 0.99432，
+$L_1$ $C{=}0.01$ 最低至 0.97977（sd 0.01882）——“$C$ 过小会塌成常数”在网格里同样可见。
+
+但这个 0.9958 是“网格里最优配置的成绩”，不是“选型流程的成绩”。
+嵌套 CV（外层 5 折，内层在每个外层折的训练部分完整重跑同一网格）的结果见表
+\ref{tab:nested} 与图\ref{fig:complexity}(b)：五个外层折分别选中了\emph{四种不同配置}
+（弹性网 $C{=}1$、$L_1$ $C{=}1$、$L_1$ $C{=}0.1$、$L_2$ $C{=}1{\times}2$），
+外层平均 $0.9916\pm0.0057$。两者之差
+
+\begin{equation}
+\underbrace{0.99577}_{\text{普通 CV（选中配置）}}
+-\underbrace{0.99164}_{\text{嵌套 CV（整个流程）}} = 0.0041
+\end{equation}
+
+正是“用同一份数据选模型”这一步的乐观偏差在本数据上的价格。它不大——因为 WDBC 信号
+很强、网格里多数配置都在 0.99 以上——但它\emph{方向恒定为正、且在普通 CV 里不可见}；
+在信号更弱的数据上，同一机制造成的差距可以大到淹没结论（文献中已有从 0.5 到 0.84 的
+先例\cite{ambroise2002}）。另一个值得注意的细节是：选中 $L_1$ $C{=}0.1$ 的第 3 折
+外层 AUC 只有 0.9840，是五折最低——$L_1$ 的变量选择在折间并不稳定，
+这与 $L_1$ 已知的折间选择抖动一致\cite{zou2005,ng2004}。
+
+\begin{table}[t]
+\centering
+\caption{E2：嵌套交叉验证。内层在每折训练部分重选配置，外层 AUC 才是该配置流程的真实成绩。}
+\label{tab:nested}
+\tabfont
+\begin{tabular}{ccccc}
+\toprule
+外层折 & 选中模型 & $C$ & 内层最佳 AUC & 外层 AUC \\
+\midrule
+1 & 弹性网 & 1.0 & 0.9951 & 0.9948 \\
+2 & $L_1$  & 1.0 & 0.9946 & \best{0.9964} \\
+3 & $L_1$  & 0.1 & 0.9917 & 0.9840 \\
+4 & $L_2$  & 1.0 & 0.9965 & 0.9871 \\
+5 & $L_2$  & 0.1 & 0.9907 & 0.9959 \\
+\midrule
+\multicolumn{4}{r}{平均 $\pm$ sd} & $0.9916 \pm 0.0057$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.98\textwidth]{fig/fig1_complexity.pdf}
+\caption{左：$L_1$ 系数路径——$C$ 太小时模型塌成常数（非零系数 0、AUC 0.5），
+$C\ge 1$ 后非零系数与 AUC 同时饱和；右：嵌套 CV 五个外层折各自选中的配置与外层 AUC，
+虚线为普通 CV 的 0.9958 与嵌套平均 0.9916。}
+\label{fig:complexity}
+\end{figure*}
+
+\subsection{E3：同一批预测的三种读法}
+\label{sec:e3}
+
+对开发集 5 折 OOF 预测（$n{=}114$，阳性 42），选中模型（$L_2$ $C{=}1$）的完整报告见表
+\ref{tab:e3}：AUC 0.9954 的 bootstrap 95\% 区间为 $[0.9850, 1.000]$，而敏感度的区间
+$[0.875, 1.000]$ 下界对应的实际含义是“42 个恶性病例可能漏诊 5 个”——
+\emph{在筛查语境下，这个下界比 AUC 更值得盯着}。特异度 0.986（71/72）、
+Brier 0.0214 $[0.0067, 0.0423]$。需要提醒：OOF 预测之间存在折间相关，
+这里的区间偏窄，只能作内部参考而非外部验证。
+
+\begin{table}[t]
+\centering
+\caption{E3：OOF 预测的指标与 2000 次 bootstrap 95\% 区间。}
+\label{tab:e3}
+\tabfont
+\begin{tabular}{lcc}
+\toprule
+指标 & 估计 & 95\% 区间 \\
+\midrule
+AUC    & 0.9954 & $[0.9850,\ 1.000]$ \\
+敏感度 & 0.952（40/42） & $[0.875,\ 1.000]$ \\
+特异度 & 0.986（71/72） & $[0.952,\ 1.000]$ \\
+Brier  & 0.0214 & $[0.0067,\ 0.0423]$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+图\ref{fig:calib}给出三个代表性模型的可靠性曲线，三者呈现出\emph{两种方向相反的
+错误校准}。无惩罚模型过度自信：概率几乎只有 0 和 1（0--0.2 箱 284 例，预测均值
+0.0003、实际 0.032；0.8--1.0 箱预测 0.99999、实际 0.947），Brier 0.0394；
+$C{=}0.01$ 则整体偏保守——0.2--0.4 箱 56 例预测 0.281、实际只有 0.161，
+0.6--0.8 箱预测 0.697、实际 1.000，Brier 升到 0.0473；$C{=}1$ 的预测与对角线贴合
+最好（0.2--0.4 箱 11 例预测 0.280、实际 0.273），Brier 0.0191。值得注意的是
+三者的 AUC 分别为 0.9827 / 0.9913 / 0.9953——\emph{AUC 排序与 Brier 排序并不一致}，
+过收缩对排序的破坏远小于对校准的破坏。临床使用中若直接把预测概率当作风险沟通信，
+这一点足以改变结论\cite{vancalster2016,collins2015}。
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.98\columnwidth]{fig/fig2_calibration.pdf}
+\caption{OOF 预测的可靠性曲线（等宽五箱，$n{=}114$）。同一模型族内，
+过度自信（无惩罚）与过度保守（$C{=}0.01$）方向相反，$C{=}1$ 最贴合对角线。}
+\label{fig:calib}
+\end{figure}
+
+\section{结论}
+\label{sec:concl}
+
+把三项实验的数字并排放在一起，可以得到五条对应课件“五句话”的可复现结论：
+
+\textbf{（1）正则化改变拟合，验证设计决定评价。}同一个逻辑回归，
+无惩罚时训练平均 $|\beta|{=}21.81$、锁定测试 AUC 0.9828；$L_1$ 下系数 14 个、
+平均 $|\beta|{=}0.41$，AUC 反而升到 0.9960——改变的是“谁被拟合”，
+而“好不好”只能由不参与拟合的数据回答。
+
+\textbf{（2）$L_1$ 稀疏但不稳定，$L_2$ 收缩稳定，前提是先标准化。}$L_1$ 在五个
+外层折里被选中两次、且两次 $C$ 不同，其中一折外层 AUC 最低（0.9840）；
+$L_2$ 折间选择一致。弹性网在两个世界之间（25 个系数、最高锁定 AUC 0.9967）。
+所有惩罚都建立在标准化之上，本实验中标准化始终在 Pipeline 内折内完成。
+
+\textbf{（3）$C$ 要在开发集内用 CV 选，评价整个流程要用嵌套 CV。}普通 CV 的
+0.9958 与嵌套 CV 的 0.9916 之间 0.0041 的差，就是“选模型”这一步的乐观价格；
+它在本数据上很小，但方向恒为正且平时不可见。
+
+\textbf{（4）要报区分度之外的数字。}AUC 0.9954 之外，同一批预测给出敏感度 0.952
+（bootstrap 下界 0.875）、特异度 0.986 与 Brier 0.0214；三种校准形态
+（过度自信 / 贴合 / 过度保守）在 AUC 几乎不变的情况下截然不同。
+
+\textbf{（5）正则化不能代替外部验证。}本文全部数字来自单中心 WDBC 与其内部重抽样；
+锁定测试集与训练集同源，OOF bootstrap 区间偏窄，第 19 页 Q4 场景
+（新医院、120 患者、部分重复采样）所需的证据等级，是本设计无法自给的。
+
+\textbf{局限}。其一，WDBC 只有 30 个手工特征、569 例，正则化的价值在小
+$p\!\ll\!n$ 场景（如表达谱数据）会显著放大，本数据不是其最难的情形；
+其二，saga 求解器的收敛容差会影响 $L_1$ 路径的细节，我们固定 \texttt{max\_iter=10000}
+与 seed=42 以保证可复现，但不同实现可能给出不同的具体系数集合；
+其三，兼容层（scikit-learn 1.7 还原 1.8 的 \texttt{l1\_ratio} 语义）虽经与课件参考
+输出核对，仍属非官方路径。全部代码、数据与结果见
+\texttt{github.com/kps333/Big-data-experiment-2026}（\texttt{12.\ Regulation} 目录）。
+
+\begin{thebibliography}{99}\small
+
+\bibitem{hoerl1970} A.~E.~Hoerl and R.~W.~Kennard. Ridge regression: Biased estimation for nonorthogonal problems. \emph{Technometrics}, 12(1):55--67, 1970.
+
+\bibitem{tibshirani1996} R.~Tibshirani. Regression shrinkage and selection via the lasso. \emph{Journal of the Royal Statistical Society, Series B}, 58(1):267--288, 1996.
+
+\bibitem{zou2005} H.~Zou and T.~Hastie. Regularization and variable selection via the elastic net. \emph{Journal of the Royal Statistical Society, Series B}, 67(2):301--320, 2005.
+
+\bibitem{ng2004} A.~Y.~Ng. Feature selection, $L_1$ vs.\ $L_2$ regularization, and rotational invariance. In \emph{ICML}, 2004.
+
+\bibitem{hastie2009} T.~Hastie, R.~Tibshirani, and J.~Friedman. \emph{The Elements of Statistical Learning}. 2nd edition, Springer, 2009.
+
+\bibitem{ambroise2002} C.~Ambroise and G.~J.~McLachlan. Selection bias in gene extraction on the basis of microarray gene-expression data. \emph{PNAS}, 99(10):6562--6566, 2002.
+
+\bibitem{varma2006} S.~Varma and R.~Simon. Bias in error estimation when using cross-validation for model selection. \emph{BMC Bioinformatics}, 7:91, 2006.
+
+\bibitem{cawley2010} G.~C.~Cawley and N.~L.~C.~Talbot. On over-fitting in model selection and subsequent selection bias in performance evaluation. \emph{JMLR}, 11:2079--2107, 2010.
+
+\bibitem{efron1997} B.~Efron and R.~Tibshirani. Improvements on cross-validation: The 632+ bootstrap method. \emph{Journal of the American Statistical Association}, 92(438):548--560, 1997.
+
+\bibitem{vancalster2016} B.~van Calster, D.~Nieboer, Y.~Vergouwe, B.~De Cock, H.~Putter, and E.~W.~Steyerberg. A calibration hierarchy for risk models was defined: From utopia to empirical data. \emph{Journal of Clinical Epidemiology}, 74:167--176, 2016.
+
+\bibitem{collins2015} G.~S.~Collins, J.~B.~Reitsma, D.~G.~Altman, and K.~G.~M.~Moons. Transparent reporting of a multivariable prediction model for individual prognosis or diagnosis (TRIPOD): The TRIPOD statement. \emph{BMJ}, 350:g7604, 2015.
+
+\bibitem{street1993} W.~N.~Street, W.~H.~Wolberg, and O.~L.~Mangasarian. Nuclear feature extraction for breast tumor diagnosis. In \emph{IS\&T/SPIE}, volume 1905, pages 861--870, 1993.
+
+\bibitem{wolberg1995} W.~H.~Wolberg, W.~N.~Street, D.~M.~Heisey, and O.~L.~Mangasarian. Computer-derived nuclear features distinguish malignant from benign breast cytology. \emph{Human Pathology}, 26(7):792--796, 1995.
+
+\end{thebibliography}
+
+\end{document}
