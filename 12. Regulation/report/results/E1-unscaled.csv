@@ -1,0 +1,5 @@
+﻿model,standardized,nonzero,mean_abs_coefficient,locked_test_auc,locked_test_brier,n_test,test_positives
+L1,yes,14,0.409172,0.996032,0.024032,114,42
+L2,yes,30,0.543315,0.995370,0.021351,114,42
+L1,no,16,0.007295,0.965608,0.068742,114,42
+L2,no,30,0.007415,0.965608,0.068718,114,42

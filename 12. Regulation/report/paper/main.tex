@@ -40,7 +40,9 @@ running three paired experiments. (1)~Model complexity: removing the penalty
 inflates the training-set mean $|\beta|$ to 21.81 with 30 active coefficients, while
 $L_1$ regularization ($C{=}1$) keeps 14 coefficients with mean $|\beta|=0.41$ and
 \emph{improves} locked-test AUC from 0.9828 to 0.9960; $L_2$ and elastic net land in
-between (0.9954 / 0.9967). (2)~Selection: ordinary 5-fold cross-validation (CV) on
+between (0.9954 / 0.9967), while dropping standardization---the order the lecture
+insists on---collapses locked-test AUC to 0.9656 and makes $L_1$ and $L_2$ rank
+identically. (2)~Selection: ordinary 5-fold cross-validation (CV) on
 the development set selects $L_2$, $C{=}1$ at $0.9958\pm0.0052$, but nested CV that
 re-selects the penalty and $C$ inside every outer fold yields $0.9916\pm0.0057$---a
 0.0042 optimism that is invisible without nesting, with different folds selecting
@@ -151,7 +153,8 @@ numpy 1.26；课程原始脚本按 scikit-learn 1.8 的 \texttt{l1\_ratio} 语�
 我们提供一个约 30 行的兼容层在 1.7 上还原等价的 \texttt{penalty} 映射（1.7 中
 不显式设置 \texttt{penalty='elasticnet'} 时 \texttt{l1\_ratio} 会被静默忽略，
 四个模型会全部退化成 $L_2$——这个坑本身也是一个“验证脚本行为”的教训）。
-关键数字均与课件参考输出核对一致。
+另有一项标准化对照：同一划分下把 \texttt{StandardScaler} 从 Pipeline 移出，
+其余不变，脚本为 \texttt{scripts/extra\_unscaled.py}。关键数字均与课件参考输出核对一致。
 
 \textbf{度量}。AUC、敏感度、特异度、Brier 分数；不确定性用 2000 次重抽样的
 percentile bootstrap 区间；校准用等宽五箱的可靠性曲线。
@@ -299,7 +302,40 @@ $C{=}0.01$ 则整体偏保守——0.2--0.4 箱 56 例预测 0.281、实际只�
 \section{结论}
 \label{sec:concl}
 
-把三项实验的数字并排放在一起，可以得到五条对应课件“五句话”的可复现结论：
+\begin{table*}[t]
+\centering
+\caption{课件第 20 页“带走五句话”与本报告的逐句对应。左列为原文，中列为本报告提供的可复现证据，右列为关键数字（表/图编号见括号）。}
+\label{tab:five}
+\tabfont
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}p{4.3cm}p{8.0cm}p{3.3cm}@{}}
+\toprule
+课件原文 & 本报告的证据 & 关键数字 \\
+\midrule
+1.~正则化改变模型怎样拟合；验证设计决定我们怎样评价它。 &
+无惩罚与 $L_1$ 在同一划分下的系数形态，及三级数据（训练/验证/锁定）上的表现 &
+系数 30/21.81 $\to$ 14/0.41；锁定 AUC 0.9828 $\to$ 0.9960（表\ref{tab:e1}） \\
+\addlinespace
+2.~$L_1$ 稀疏、能选特征但选择不稳定；$L_2$ 收缩、稳定。先标准化再惩罚。 &
+嵌套五折中的选型抖动；去掉标准化的同协议对照 &
+五折选中 4 种配置，$L_1$ 两次选中但 $C$ 不同；不标准化 AUC 0.9960 $\to$ 0.9656（表\ref{tab:nested}、\texttt{E1-unscaled.csv}） \\
+\addlinespace
+3.~$C$ 在开发集内用交叉验证选；嵌套交叉验证评价“选 C + 建模”整个流程。 &
+普通 5 折 CV 选中配置的成绩 vs 嵌套 5 折逐折重选的成绩 &
+0.99577 vs 0.99164，差 0.0041（表\ref{tab:nested}、图\ref{fig:complexity}b） \\
+\addlinespace
+4.~报告区分度、阈值表现、校准和不确定性，不只报一个 AUC。 &
+同一批 OOF 预测上的四类指标 &
+AUC 0.9954 $[0.9850,1.000]$；0.952/0.986；Brier 0.0214；三种校准形态（表\ref{tab:e3}、图\ref{fig:calib}） \\
+\addlinespace
+5.~正则化不能代替外部验证。 &
+本研究的证据边界，以及外部验证需要补的三件事 &
+单中心 569 例；锁定集与训练同源；OOF 区间偏窄（\S\ref{sec:concl}） \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+课件最后一页让人“带走五句话”。表\ref{tab:five}把第 20 页的五句原文逐句摆出，标明本报告为每一句提供的可复现证据；下面的五段按同一顺序展开。
 
 \textbf{（1）正则化改变拟合，验证设计决定评价。}同一个逻辑回归，
 无惩罚时训练平均 $|\beta|{=}21.81$、锁定测试 AUC 0.9828；$L_1$ 下系数 14 个、
@@ -309,7 +345,12 @@ $C{=}0.01$ 则整体偏保守——0.2--0.4 箱 56 例预测 0.281、实际只�
 \textbf{（2）$L_1$ 稀疏但不稳定，$L_2$ 收缩稳定，前提是先标准化。}$L_1$ 在五个
 外层折里被选中两次、且两次 $C$ 不同，其中一折外层 AUC 最低（0.9840）；
 $L_2$ 折间选择一致。弹性网在两个世界之间（25 个系数、最高锁定 AUC 0.9967）。
-所有惩罚都建立在标准化之上，本实验中标准化始终在 Pipeline 内折内完成。
+“先标准化再惩罚”不是口号而是可测的：把标准化从 Pipeline 中拿掉、其余设置完全不变，
+锁定测试 AUC 从 0.9960（$L_1$）/ 0.9954（$L_2$）跌到 \best{0.9656}，Brier 从
+0.0240 / 0.0214 升到 0.0687，且 $L_1$ 与 $L_2$ 退化到同一排序——在未缩放的原始尺度上，
+惩罚等效地只约束了数值大的特征（面积、周长以千计，光滑度以小数计），
+$L_1$ 的“选择”也随之失去意义（非零系数由 14 变为 16，但不再是那些可解释的形态特征）。
+该对照单独成脚本 \texttt{scripts/extra\_unscaled.py}，结果在 \texttt{E1-unscaled.csv}。
 
 \textbf{（3）$C$ 要在开发集内用 CV 选，评价整个流程要用嵌套 CV。}普通 CV 的
 0.9958 与嵌套 CV 的 0.9916 之间 0.0041 的差，就是“选模型”这一步的乐观价格；
@@ -319,9 +360,13 @@ $L_2$ 折间选择一致。弹性网在两个世界之间（25 个系数、最�
 （bootstrap 下界 0.875）、特异度 0.986 与 Brier 0.0214；三种校准形态
 （过度自信 / 贴合 / 过度保守）在 AUC 几乎不变的情况下截然不同。
 
-\textbf{（5）正则化不能代替外部验证。}本文全部数字来自单中心 WDBC 与其内部重抽样；
-锁定测试集与训练集同源，OOF bootstrap 区间偏窄，第 19 页 Q4 场景
-（新医院、120 患者、部分重复采样）所需的证据等级，是本设计无法自给的。
+\textbf{（5）正则化不能代替外部验证。}这句话在本报告里以\emph{边界声明}的形式被回应：
+我们的 0.99 级数字全部来自单中心 WDBC 的内部重抽样，锁定测试集与训练集同源，
+正则化只是把本中心的拟合做稳，并没有带来任何跨中心信息。要回答第 19 页 Q4
+（新医院、120 患者、部分重复采样），外部验证至少需要：跨中心的外部留出集上重算
+区分度与校准（后者尤其关键，校准比 AUC 更容易跨中心失效）、按患者而非按行分组划分、
+以及在新中心上检查阈值后的敏感度/特异度是否可接受。这些都不是本文的设计能自给的，
+故此处不给“已解决”的结论，只给一条可执行的检查顺序。
 
 \textbf{局限}。其一，WDBC 只有 30 个手工特征、569 例，正则化的价值在小
 $p\!\ll\!n$ 场景（如表达谱数据）会显著放大，本数据不是其最难的情形；

@@ -9,6 +9,7 @@
 - `scripts/run_experiments.py`：课程实验脚本（E1–E3），保持课程原样
 - `scripts/run_all.py`：在本仓库布局下运行全部实验，并把结果收进 `report/results/`
 - `scripts/compat_sklearn.py`：scikit-learn 1.7.x 的惩罚参数兼容层（见下）
+- `scripts/extra_unscaled.py`：标准化对照（E1 的补充测量，结果 `E1-unscaled.csv`）
 - `scripts/build_slides.py`：课件生成脚本（需要 `python-pptx`）
 - `requirements.txt`：依赖声明
 
@@ -44,6 +45,7 @@ pip install -r requirements.txt
 python scripts/run_all.py                  # 全部实验，结果写入 report/results/
 python scripts/run_all.py --experiment E1  # 只跑单个实验
 python scripts/run_all.py --c-grid 0.01 0.1 1 10  # 换 E2 的候选 C
+python scripts/extra_unscaled.py            # 标准化对照（报告第 2 句的证据）
 ```
 
 中间结果写到课时目录下的 `.tmp/lesson12/default/`（已在 `.gitignore` 忽略）。
